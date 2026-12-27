@@ -208,9 +208,9 @@ results. If the uploader overrides `callbackURL` in the assembly, the function s
 The request should be intercepted by an endpoint at this URL, and its payload transferred to the 
 `lambda_save` method on successful request authorization. 
 
-The authorization is calculating the HTTP request signature using the signing key and the AWS Lambda function's
-`:access_key_id` received in the request authorization header. The plugin derives the key again, from the file that
-the record holds at that time. Then, the calculated signature is compared to the received in the same authorization
+The authorisation is calculating the HTTP request signature using the signing key and the AWS Lambda function's
+`:access_key_id` received in the request `Authorization` header. The plugin derives the key again, from the file that
+the record holds at that time. Then, the calculated signature is compared to the received in the same `Authorization`
 header AWS Lambda signature. A request is thus valid only while the record holds the file that the function got.
 
 #### Usage
