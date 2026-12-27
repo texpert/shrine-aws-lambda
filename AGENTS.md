@@ -1,0 +1,59 @@
+# shrine-aws-lambda: Agent Entry Point
+
+This repository is the Ruby gem `shrine-aws-lambda`, a plugin for the [Shrine](https://github.com/shrinerb/shrine) file attachment toolkit. The rules below apply to every task.
+
+**Known problems:** read the section "Known problems" before you run a check. When you fix a problem, remove it from that section in the same PR.
+
+## Purpose
+
+The plugin starts an AWS Lambda function for a file that is already in an S3 bucket. The function sends its result to a callback URL of the application. Keep each step of this flow:
+
+1. The application saves a record with a cached file. A background job then calls `Shrine::Attacher.lambda_process`.
+2. The plugin builds the payload for the function, which the gem calls the assembly. The method `lambda_process_versions` of the uploader gives the function name and the versions.
+3. The plugin starts the function with the invocation type `Event`. AWS thus does not wait for the result.
+4. The function sends the result in a signed `PUT` request to the `callback_url` option of the plugin.
+5. The endpoint of the application calls `Shrine::Attacher.lambda_authorize`, which checks the signature of the request. Then the endpoint calls `lambda_save` on the attacher, which stores the result in the record.
+
+Two other repositories take part in this flow:
+
+- [lambda-image-resize.js](https://github.com/texpert/lambda-image-resize.js) is the function. It resizes an image from the S3 cache bucket and stores the versions.
+- [rails_6_rss_reader](https://github.com/texpert/rails_6_rss_reader) is the application that tests the whole flow, with a direct upload from the browser to S3.
+
+A change of the payload or of the result must agree with the function. Read `index.js` of the function before such a change.
+
+`README.md` gives the setup, the usage and an example of the endpoint.
+
+## Layout
+
+- `lib/shrine/plugins/aws_lambda.rb` is the plugin. `lib/shrine/plugins/aws_lambda/version.rb` holds the version of the gem.
+- `spec/shrine/plugins/aws_lambda_spec.rb` holds the specs. They stub the AWS clients and use an SQLite database in memory, so they need no AWS account.
+- `spec/fixtures/` holds the headers and the body of one callback request.
+- `.rubocop.yml` holds the lint settings, with the lists of cops in `enabled.yml` and `disabled.yml`.
+- `.tool-versions` pins the Ruby version. `Gemfile.lock` is a tracked file. It has the `ruby` platform and no `CHECKSUMS` section: keep both after each `bundle` command.
+
+## Ground rules
+
+- **Branch first.** Start from the latest `main`, which is the default branch. `develop` and `shrine-3` are old branches. Use the prefix `feature/`, `fix/` or `security/`.
+- **Specs.** A code change ships with specs. A refactor that keeps the behaviour, and a change of docs or config only, need no spec. Say so when a spec is not feasible.
+- **Approval.** Make no commit and no push before the user approves it.
+- **Prose.** A reader must understand all prose easily. Write short sentences in the active voice, in British English, with plain words. This applies to code comments, commit messages, PR titles and descriptions, spec descriptions and Markdown files.
+- **Changelog.** A PR that changes the behaviour or the requirements of the gem adds its entry to the `Unreleased` section of `CHANGELOG.md`. You write that entry in the PR (`README.md`, "Changelog"). `github_changelog_generator` is only a fallback. It writes the whole file again from the merged PRs, so it replaces the entries that the PRs added.
+
+## Checks before a push
+
+Run the checks in this order when the branch touches a code file. A code file is any file except a Markdown file.
+
+| Check | Command |
+|---|---|
+| lint | `bundle exec rubocop -A`, on the whole repository, before the specs |
+| specs | `bundle exec rspec`, on the whole suite |
+
+The gem has no `bin/` folder, so each command starts with `bundle exec`. The suite has one spec file and runs in a few seconds, so always run all of it. The gem has no other check.
+
+## Known problems
+
+No problem is known at this time. When you find a problem that your branch did not cause, add it here with the way to work around it.
+
+## CI
+
+The gem has no CI workflow, and thus no suite workflow. The checks of the table above are the only checks of a branch. Dependabot looks for gem updates each day (`.github/dependabot.yml`).
