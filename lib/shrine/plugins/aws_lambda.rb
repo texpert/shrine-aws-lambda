@@ -87,17 +87,15 @@ class Shrine
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
         #   received headers matches locally computed AWS signature
         # @return [false] if signature in received headers doesn't match locally computed AWS signature, or if the
-        #   attacher's record metadata has no signing key
+        #   attacher's record metadata has no signing key, or if the body does not have the format of a Lambda result
+        # @raise the error of the model if the record does not exist, for example because the user deleted it
         def lambda_authorize(headers, body)
-          result = JSON.parse(body)
-          context = result['context']
+          result = parse_result(body)
+          return false unless result
 
-          context_record = context['record']
-          record_class   = context_record[0]
-          record_id      = context_record[1]
-          record         = find_record(record_class, record_id)
-          attacher_name  = context['name']
-          attacher       = record.__send__(:"#{attacher_name}_attacher")
+          context  = result['context']
+          record   = find_record(*context['record'])
+          attacher = record.__send__(:"#{context['name']}_attacher")
 
           return false unless signature_matched?(attacher, headers, body, callback_url(context))
 
@@ -105,6 +103,30 @@ class Shrine
         end
 
         private
+
+        # @return [Hash, nil] the parsed body, or nil if the body does not have the format of a Lambda result
+        def parse_result(body)
+          result = JSON.parse(body.to_s)
+          result if result.is_a?(Hash) && valid_context?(result['context'])
+        rescue JSON::ParserError
+          nil
+        end
+
+        def valid_context?(context)
+          return false unless context.is_a?(Hash) && context['name'].is_a?(String)
+
+          record = context['record']
+          return false unless record.is_a?(Array) && record.size == 2 && record.first.is_a?(String)
+
+          context['callback_url'].nil? || http_url?(context['callback_url'])
+        end
+
+        def http_url?(url)
+          uri = URI.parse(url.to_s)
+          uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
+        rescue URI::InvalidURIError
+          false
+        end
 
         # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
         def find_record(class_name, id)

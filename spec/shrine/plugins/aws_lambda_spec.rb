@@ -226,6 +226,27 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      context 'when the body does not have the format of a Lambda result' do
+        ['', 'text', '[]', '{}', '{"context":[]}', '{"context":{"name":"avatar"}}',
+         '{"context":{"name":"avatar","record":["User"]}}', '{"context":{"name":"avatar","record":[1,1]}}',
+         '{"context":{"record":["User",1]}}',
+         '{"context":{"name":"avatar","record":["User",1],"callback_url":"not a URL"}}'].each do |malformed_body|
+          it "returns false for #{malformed_body.inspect}" do
+            user.update_column(:avatar_data, cached_data.to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, malformed_body)).to be(false)
+          end
+        end
+      end
+
+      context 'when the record does not exist' do
+        it 'raises the error of the model' do
+          body = { context: { record: ['User', 0], name: 'avatar' }, original: {} }.to_json
+
+          expect { Shrine::Attacher.lambda_authorize(headers, body) }.to raise_error(ActiveRecord::RecordNotFound)
+        end
+      end
+
       context 'when the uploader overrides the callback URL' do
         let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
         let(:body) do
