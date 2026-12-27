@@ -250,6 +250,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      context 'when the class name or the attachment name of the context is not valid UTF-8' do
+        ["{\"context\":{\"name\":\"avatar\",\"record\":[\"\xFF\",1]}}".b,
+         "{\"context\":{\"name\":\"av\xFF\",\"record\":[\"User\",1]}}".b].each do |binary_body|
+          it "returns false for #{binary_body.inspect}" do
+            user.update_column(:avatar_data, cached_data.to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, binary_body)).to be(false)
+          end
+        end
+      end
+
       context 'when the context names no record with this attachment' do
         ['{"context":{"name":"avatar","record":["Nope",1]}}', '{"context":{"name":"avatar","record":["nope",1]}}',
          '{"context":{"name":"avatar","record":["String",1]}}',

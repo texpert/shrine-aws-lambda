@@ -115,12 +115,18 @@ class Shrine
         end
 
         def valid_context?(context)
-          return false unless context.is_a?(Hash) && context['name'].is_a?(String)
+          return false unless context.is_a?(Hash) && text?(context['name'])
 
           record = context['record']
-          return false unless record.is_a?(Array) && record.size == 2 && record.first.is_a?(String)
+          return false unless record.is_a?(Array) && record.size == 2 && text?(record.first)
 
           context['callback_url'].nil? || http_url?(context['callback_url'])
+        end
+
+        # `JSON.parse` keeps a byte sequence that is not valid UTF-8. Ruby raises an error when it makes the name of a
+        # constant or of a method from such a string.
+        def text?(value)
+          value.is_a?(String) && value.valid_encoding?
         end
 
         def http_url?(url)
