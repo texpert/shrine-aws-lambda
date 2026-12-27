@@ -174,6 +174,10 @@ the information about how the file should be processed. A random generated strin
 into the cached file metadata, and used by the Lambda function to sign the requests to the `:callback_url`, 
 along with the AWS `:access_key_id` from the AWS credentials Lambda function is running with.
 
+The plugin keeps the random string in the metadata field `key` of the cached file, so this field is reserved. The plugin
+removes the field from the cached file data that the application receives, for example from a form. It also removes the
+field from the result that it stores. An application that stores its own value in this field must use another name.
+
 Processing itself happens asynchronously - the invoked Lambda function will issue a PUT HTTP request to the  
 `:callback_url`, specified in the Shrine's initializer, with the request's payload containing the processing  
 results. If the uploader overrides `callbackURL` in the assembly, the function sends its request to that URL.
