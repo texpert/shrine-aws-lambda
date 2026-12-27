@@ -73,8 +73,7 @@ class Shrine
         # Parses the payload of the Lambda request to the `callbackUrl` and loads the Shrine Attacher from the
         # received context.
         # Fetches the signing key from the attacher's record metadata and uses it for calculating the signature of the
-        # received from Lambda request. Then it compares the calculated and received signatures, returning an error if
-        # the signatures mismatch.
+        # received from Lambda request. Then it compares the calculated and received signatures.
         #
         # If the signatures are equal, it returns the attacher and the hash of the parsed result from Lambda, else -
         # it returns false. It also returns false if the record metadata has no signing key.
@@ -87,7 +86,7 @@ class Shrine
         # @param [String] body of the Lambda request
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
         #   received headers matches locally computed AWS signature
-        # @return [false] if signature in received headers does't match locally computed AWS signature, or if the
+        # @return [false] if signature in received headers doesn't match locally computed AWS signature, or if the
         #   attacher's record metadata has no signing key
         def lambda_authorize(headers, body)
           result = JSON.parse(body)
