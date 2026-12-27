@@ -28,6 +28,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 - `lib/shrine/plugins/aws_lambda.rb` is the plugin. `lib/shrine/plugins/aws_lambda/version.rb` holds the version of the gem.
 - `spec/shrine/plugins/aws_lambda_spec.rb` holds the specs. They stub the AWS clients and use an SQLite database in memory, so they need no AWS account.
 - `spec/fixtures/` holds the headers and the body of one callback request.
+- `spec/support/` holds the helpers of the specs: a fake file, a log capture, and the set-up of the stubbed storages and of the database.
 - `.rubocop.yml` holds the lint settings, with the lists of cops in `enabled.yml` and `disabled.yml`.
 - `.tool-versions` pins the Ruby version. `Gemfile.lock` is a tracked file. It has the `ruby` platform and no `CHECKSUMS` section: keep both after each `bundle` command.
 
