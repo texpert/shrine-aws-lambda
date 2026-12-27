@@ -379,12 +379,16 @@ section at the top of the file, under one of the headings
 #### Preparing a release
 
 Merge all the pull requests that should make it into the new release into the `main` branch, then checkout and pull the
-branch:
+branch. Create a branch for the release:
 
 ```bash
 $ git checkout main
 $ git pull
+$ git checkout -b release/v0.1.1
 ```
+
+Write the new version number into the `lib/shrine/plugins/aws_lambda/version.rb` file. Then run `$ bundle install`,
+which writes the new version into the `Gemfile.lock` file.
 
 In the `CHANGELOG.md` file, change the heading and the link of the `Unreleased` section into those of the new version,
 with the date of the release:
@@ -403,13 +407,15 @@ entries that the pull requests added. Specify the new version as a `--future-rel
 $ github_changelog_generator -u texpert -p shrine-aws-lambda --future-release v0.1.1
 ```
 
-Then add the changes to `git`, commit and push the `Preparing the new release` commit directly into the `main` branch:
+Then commit the changes, push the branch and open a pull request for the release:
 
 ```bash
 $ git add .
 $ git commit -m 'Preparing the new v0.1.1 release'
-$ git push
+$ git push -u origin release/v0.1.1
 ```
+
+Build and publish the gem only after the merge of this pull request.
 
 #### RubyGems credentials
 
@@ -423,11 +429,11 @@ $ gem owner shrine-aws-lambda -a friend@example.com
 
 #### Building a new gem version
 
-Adjust the new gem version number in the `lib/shrine/plugins/aws_lambda/version.rb` file. Then run `$ bundle install`,
-which writes the new version into the `Gemfile.lock` file, and commit both files. The version is used when building the
-gem by the following command:
+The pull request of the release sets the version of the gem. After its merge, build the gem from the `main` branch:
 
 ```bash
+$ git checkout main
+$ git pull
 $ gem build shrine-aws-lambda.gemspec
 ```
 
