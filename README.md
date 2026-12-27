@@ -415,6 +415,9 @@ $ git commit -m 'Preparing the new v0.1.1 release'
 $ git push -u origin release/v0.1.1
 ```
 
+Give the pull request the label `release`. If the repository has no such label, create it first. The
+`github_changelog_generator` leaves a pull request with this label out of the changelog.
+
 Build and publish the gem only after the merge of this pull request.
 
 #### RubyGems credentials
