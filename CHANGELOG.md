@@ -18,6 +18,8 @@
 - Save the signing key in the record before the invocation of the Lambda function, so that a fast callback request finds it. Remove a database transaction around `lambda_process` from your background job [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Support a data column with the type `json` or `jsonb` in `lambda_process`, `lambda_authorize` and `lambda_save` [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Find and save the record of a Sequel model, also in an application without Active Record [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Keep a new attachment that the user stored before `lambda_save` saves the result of the old file. `lambda_save` then returns false [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Return the stored file from the attacher and the record after `lambda_save`, and not the cached file [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Correct the changelog link that the page of the gem on RubyGems shows, and the licence link of `README.md` [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
 
 **Merged pull requests:**

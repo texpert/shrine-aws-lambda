@@ -532,6 +532,24 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      it 'loads the stored file into the attacher and the record' do
+        user.avatar_attacher.lambda_save('context' => context, 'original' => original)
+
+        expect(user.avatar_attacher.file.id).to eql(original['id'])
+        expect(user.avatar.metadata).to eql(metadata)
+      end
+
+      context 'when the user replaces the attachment before the save' do
+        it 'returns false and keeps the new attachment' do
+          user.update_column(:avatar_data, original.merge('storage' => 'cache').to_json)
+          attacher = User.find(user.id).avatar_attacher
+          user.update_column(:avatar_data, { id: 'new.png', storage: 'cache', metadata: {} }.to_json)
+
+          expect(attacher.lambda_save('context' => context, 'original' => original)).to be(false)
+          expect(saved_avatar.id).to eql('new.png')
+        end
+      end
+
       context 'when the result is the file data itself' do
         it 'stores this data, without the signing key' do
           user.avatar_attacher.lambda_save(original)
