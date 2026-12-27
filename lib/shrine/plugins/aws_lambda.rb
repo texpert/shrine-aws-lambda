@@ -194,23 +194,13 @@ class Shrine
         # processed file versions data hashes, or a single file data hash, if there were no versions and the original
         # attached file was just moved to the target storage bucket.
         #
-        # Deletes the signing key, if it is present in the original file's metadata, converts the result to a JSON
+        # Deletes the signing key, if it is present in the original file's metadata, converts the file data to a JSON
         # string, and writes this string into the `attribute` of the Shrine attacher's record.
         #
         # Chooses the `save_method` either for the ActiveRecord or for Sequel, and saves the record.
         # @param [Hash] result
         def lambda_save(result)
-          versions = result['versions']
-          attr_content = if versions
-                           tmp_hash = versions.reduce(:merge!)
-                           tmp_hash.dig('original', 'metadata')&.delete('key')
-                           tmp_hash.to_json
-                         else
-                           result['metadata']&.delete('key')
-                           result.to_json
-                         end
-
-          record.__send__(:"#{attribute}=", attr_content)
+          record.__send__(:"#{attribute}=", lambda_file_data(result).to_json)
           save_method = case record
                         when ActiveRecord::Base
                           :save
@@ -221,6 +211,23 @@ class Shrine
         end
 
         private
+
+        # The Lambda function sends the single file data hash in the `original` attribute of the result. Only this
+        # hash is the data of the attachment: Shrine cannot load the result hash as one file.
+        # @param [Hash] result
+        # @return [Hash] the versions data hashes, or the single file data hash, without the signing key
+        def lambda_file_data(result)
+          versions = result['versions']
+          if versions
+            data = versions.reduce(:merge!)
+            original = data['original']
+          else
+            data = original = result['original'] || result
+          end
+          original&.dig('metadata')&.delete('key')
+
+          data
+        end
 
         def lambda_default_values
           { callbackURL:    Shrine.opts[:callback_url],

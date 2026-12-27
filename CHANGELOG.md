@@ -11,6 +11,7 @@
 **Fixed bugs:**
 
 - Refuse a Lambda callback request when the attachment has no signing key [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Store only the file data of the original file when the Lambda result has no versions [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Correct the changelog link that the page of the gem on RubyGems shows, and the licence link of `README.md` [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
 
 **Merged pull requests:**

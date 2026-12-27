@@ -294,5 +294,45 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(user.avatar.metadata['mime_type']).to eql('image/png')
       end
     end
+
+    describe '#lambda_save' do
+      let(:context) { { 'record' => ['User', 1], 'name' => 'avatar', 'shrine_class' => 'LambdaUploader::Attacher' } }
+      let(:metadata) { { 'size' => 64_684, 'filename' => 'aurel.png', 'mime_type' => 'image/png' } }
+      let(:original) do
+        { 'storage' => 'store', 'id' => 'user/1/avatar/d46bd213658257d4913247d62d74760f.png',
+          'metadata' => metadata.merge('key' => 'big_secret') }
+      end
+      let(:saved_avatar) { User.find(user.id).avatar }
+
+      before { user.save! }
+
+      context 'when the result has no versions' do
+        it 'stores the data of the original file, without the signing key' do
+          user.avatar_attacher.lambda_save('context' => context, 'original' => original)
+
+          expect(saved_avatar).to be_a(Shrine::UploadedFile)
+          expect(saved_avatar.id).to eql(original['id'])
+          expect(saved_avatar.storage_key).to be(:store)
+          expect(saved_avatar.metadata).to eql(metadata)
+        end
+      end
+
+      context 'when the result has versions' do
+        let(:size40) do
+          { 'storage' => 'store', 'id' => 'user/1/avatar/size40-d46bd213658257d4913247d62d74760f.png.jpg',
+            'metadata' => {} }
+        end
+
+        it 'stores the data of each version, and the original file without the signing key' do
+          user.avatar_attacher.lambda_save('context'  => context,
+                                           'versions' => [{ 'size40' => size40 }, { 'original' => original }])
+
+          expect(saved_avatar.keys).to eql(%i[size40 original])
+          expect(saved_avatar[:size40].id).to eql(size40['id'])
+          expect(saved_avatar[:original].id).to eql(original['id'])
+          expect(saved_avatar[:original].metadata).to eql(metadata)
+        end
+      end
+    end
   end
 end
