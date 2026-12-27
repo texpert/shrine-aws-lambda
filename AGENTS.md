@@ -51,7 +51,7 @@ Run the checks in this order before each commit that touches a code file. A code
 - A commit that changes only code comments needs the lint alone. A magic comment, such as `# frozen_string_literal: true`, is code.
 - A commit that changes only spec descriptions, the strings of `describe`, `context` and `it`, needs the lint alone.
 
-The last two rules also apply to a commit that changes both comments and spec descriptions, with or without Markdown files.
+A commit that changes a mix of code comments, spec descriptions and Markdown files also needs the lint alone.
 
 | Check | Command |
 |---|---|
