@@ -34,7 +34,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 
 ## Ground rules
 
-- **Branch first.** Start from the latest `main`, which is the default branch. `develop` and `shrine-3` are old branches. Use the prefix `feature/`, `fix/` or `security/`. The only exception is the release commit, which goes directly to `main` (`README.md`, "Preparing a release").
+- **Branch first.** Start from the latest `main`, which is the default branch. `develop` and `shrine-3` are old branches. Use the prefix `feature/`, `fix/` or `security/`. The only exception is a release: its commits go directly to `main` (`README.md`, "Preparing a release" and "Building a new gem version").
 - **Support range.** The gem supports Ruby 3.3 or later and Shrine 3.11 or later (`README.md`, "Requirements"). `.tool-versions` pins a newer Ruby, so the specs do not find a method that Ruby 3.3 lacks.
 - **Specs.** A code change ships with specs. A refactor that keeps the behaviour, and a change of docs or config only, need no spec. Say so when a spec is not feasible.
 - **Approval.** Make no commit and no push before the user approves it.
