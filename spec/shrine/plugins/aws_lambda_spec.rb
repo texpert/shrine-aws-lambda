@@ -275,6 +275,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
          '{"context":{"name":"avatar","record":["ActiveRecord::Base",1]}}',
          '{"context":{"name":"avatar","record":["RUBY_VERSION::Foo",1]}}',
          '{"context":{"name":"avatar","record":["User::",1]}}',
+         '{"context":{"name":"avatar","record":["Sequel::VIRTUAL_ROW",1]}}',
          '{"context":{"name":"logo","record":["User",1]}}', '{"context":{"name":"avatar","record":["User",[1]]}}',
          '{"context":{"name":"avatar","record":["User",{"id":1}]}}'].each do |unknown_body|
           it "returns false for #{unknown_body.inspect}" do

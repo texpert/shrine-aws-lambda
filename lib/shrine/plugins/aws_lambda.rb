@@ -147,8 +147,7 @@ class Shrine
           class_name, id = context['record']
           attacher_name  = :"#{context['name']}_attacher"
           record_class   = Object.const_get(class_name) if constant?(class_name)
-          return unless record_class.respond_to?(attacher_name) && finder?(record_class)
-          return unless primary_key?(record_class, id)
+          return unless model?(record_class, attacher_name) && primary_key?(record_class, id)
 
           find_record(record_class, id).__send__(attacher_name)
         end
@@ -175,9 +174,14 @@ class Shrine
           record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
         end
 
-        # A class that includes the attachment and is no model does not have the finder that `find_record` calls.
-        def finder?(record_class)
-          record_class.respond_to?(:with_pk!) || record_class.respond_to?(:find)
+        # A model is a class that includes the attachment and has the finder that `find_record` calls. A constant can
+        # also be an object that answers each message, such as `Sequel::VIRTUAL_ROW`. Such an object also answers
+        # `is_a?`, so the test is `Class#===`, which does not call the object.
+        def model?(record_class, attacher_name)
+          return false unless Class === record_class # rubocop:disable Style/CaseEquality
+
+          record_class.respond_to?(attacher_name) &&
+            (record_class.respond_to?(:with_pk!) || record_class.respond_to?(:find))
         end
 
         # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds
