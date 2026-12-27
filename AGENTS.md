@@ -37,7 +37,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 - **Branch first.** Start from the latest `main`, which is the default branch. `develop` and `shrine-3` are old branches. Use the prefix `feature/`, `fix/`, `security/` or `release/`. A release also goes through a PR (`README.md`, "Preparing a release").
 - **Support range.** The gem supports Ruby 3.3 or later and Shrine 3.11 or later (`README.md`, "Requirements"). `.tool-versions` pins a newer Ruby, so the specs do not find a method that Ruby 3.3 lacks.
 - **Specs.** A code change ships with specs. A refactor that keeps the behaviour, and a change of docs or config only, need no spec. Say so when a spec is not feasible.
-- **Approval.** Make no commit and no push before the user approves it.
+- **Approval.** Make no commit and no push before the user approves it. Also wait for approval before you publish the gem on RubyGems or a release on GitHub. A published gem version cannot be replaced.
 - **Prose.** A reader must understand all prose easily. Write short sentences in the active voice, in British English, with plain words. This applies to code comments, commit messages, PR titles and descriptions, spec descriptions and Markdown files.
 - **Changelog.** A PR that changes the behaviour or the requirements of the gem adds its entry to the `Unreleased` section of `CHANGELOG.md`. You write that entry in the PR (`README.md`, "Changelog"). `github_changelog_generator` is only a fallback. It writes the whole file again from the merged PRs, so it replaces the entries that the PRs added.
 
