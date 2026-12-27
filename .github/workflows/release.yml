@@ -343,8 +343,15 @@ jobs:
           GEM_FILE: ${{ needs.build.outputs.gem_file }}
         run: |
           set -euo pipefail
+
+          # RubyGems reads a version with a letter, such as 0.3.0.rc1, as a prerelease. GitHub needs the
+          # flag, or it shows such a release as the latest one.
+          prerelease=false
+          if [[ "$VERSION" =~ [A-Za-z] ]]; then prerelease=true; fi
+
           gh release create "$VERSION" \
             --title "Release $VERSION" \
             --notes-file pkg/RELEASE_NOTES.md \
+            --prerelease="$prerelease" \
             --verify-tag \
             "pkg/$GEM_FILE" "pkg/$GEM_FILE.sha256" "pkg/$GEM_FILE.sha512"

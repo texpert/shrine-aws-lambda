@@ -475,7 +475,8 @@ into `main` publishes nothing. One run does these steps, in this order:
 3. It pushes the gem to RubyGems.
 4. It makes the annotated tag `0.3.0` on the commit of the gem.
 5. It publishes the GitHub release, with the notes from the `CHANGELOG.md` file. It attaches the gem file and the
-   SHA-256 and SHA-512 checksums of that file.
+   SHA-256 and SHA-512 checksums of that file. It marks the release of a version with a letter, such as `0.3.0.rc1`,
+   as a pre-release.
 
 The push to RubyGems is the only step that you cannot undo. You can yank a version, but RubyGems does not accept the
 same version number again. Thus each check runs before the push, and the tag and the GitHub release come after it.
@@ -537,7 +538,7 @@ of the failed run instead:
    $ git push origin 0.3.0
    ```
 
-4. Publish the GitHub release:
+4. Publish the GitHub release. For a version with a letter, such as `0.3.0.rc1`, add the flag `--prerelease`:
 
    ```bash
    $ gh release create 0.3.0 --verify-tag --title 'Release 0.3.0' --notes-file pkg/RELEASE_NOTES.md \
@@ -607,7 +608,8 @@ Start after the merge of the release pull request, when the `CI` run of the merg
    $ git push origin 0.3.0
    ```
 
-4. Publish the GitHub release. The `notes.md` file holds the section of the version from the `CHANGELOG.md` file:
+4. Publish the GitHub release. The `notes.md` file holds the section of the version from the `CHANGELOG.md` file. For a
+   version with a letter, such as `0.3.0.rc1`, add the flag `--prerelease`:
 
    ```bash
    $ gh release create 0.3.0 --title 'Release 0.3.0' --notes-file notes.md shrine-aws-lambda-0.3.0.gem
