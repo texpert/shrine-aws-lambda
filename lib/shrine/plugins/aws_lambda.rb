@@ -185,7 +185,7 @@ class Shrine
           raise Error, "Function #{function} not available on Lambda!" unless function_available?(function)
 
           prepare_assembly(assembly, cached_file, context)
-          assembly[:context] = { 'record'       => [record.class.name, record.id],
+          assembly[:context] = { 'record'       => [record.class.name, record_id],
                                  'name'         => name,
                                  'shrine_class' => self.class.name }
           # The result can arrive soon after the invocation, so the record must have the signing key before it.
@@ -223,6 +223,11 @@ class Shrine
 
           # The metadata hash can belong to the caller, so it stays as it is.
           uploaded_file(file.data.merge('metadata' => file.metadata.reject { |name, _| name.to_s == 'key' }))
+        end
+
+        # The primary key of a Sequel model can have a name other than `id`.
+        def record_id
+          record.class.respond_to?(:with_pk!) ? record.pk : record.id
         end
 
         # In a `json` or `jsonb` column, the metadata hash of the file is a part of the value that the record holds.

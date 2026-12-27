@@ -377,27 +377,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
-  describe 'a Sequel record with a jsonb column' do
+  describe 'the background job of a Sequel record' do
     let(:cached_data) { { 'id' => 'cached.png', 'storage' => 'cache', 'metadata' => { 'filename' => 'aurel.png' } } }
     let(:client) { Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } }) }
-    # The mock runs no SQL. It records each statement and returns the row of the `fetch` option.
-    let(:database) do
-      Sequel.mock(host: 'postgres', numrows: 1).tap do |database|
-        database.extension(:pg_json)
-        database.columns = %i[id avatar_data]
-        database.fetch = { id: 2, avatar_data: Sequel.pg_jsonb(cached_data) }
-      end
-    end
+    let(:payload) { JSON.parse(client.api_requests.last[:params][:payload]) }
     let(:uploader) do
       stub_const('SequelUploader', Class.new(Shrine) do
         plugin :sequel
 
         def lambda_process_versions(_io, _context) = { function: 'Resize' }
-      end)
-    end
-    let(:user_class) do
-      stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) do
-        def self.db_schema = { id: { type: :integer }, avatar_data: { type: :jsonb } }
       end)
     end
 
@@ -411,13 +399,51 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
     after { ActiveRecord::Base.remove_connection }
 
-    it 'saves the signing key that the function receives' do
-      Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
-                                      { 'id' => 'cached.png', 'storage' => 'cache' })
+    context 'when the data column has the type jsonb' do
+      # The mock runs no SQL. It records each statement and returns the row of the `fetch` option.
+      let(:database) do
+        Sequel.mock(host: 'postgres', numrows: 1).tap do |database|
+          database.extension(:pg_json)
+          database.columns = %i[id avatar_data]
+          database.fetch = { id: 2, avatar_data: Sequel.pg_jsonb(cached_data) }
+        end
+      end
+      let(:user_class) do
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) do
+          def self.db_schema = { id: { type: :integer }, avatar_data: { type: :jsonb } }
+        end)
+      end
 
-      sent_key = JSON.parse(client.api_requests.last[:params][:payload]).dig('attachment', 'metadata', 'key')
-      expect(sent_key).to be_a(String)
-      expect(database.sqls.grep(/\AUPDATE/)).to contain_exactly(include(sent_key))
+      it 'saves the signing key that the function receives' do
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        sent_key = payload.dig('attachment', 'metadata', 'key')
+        expect(sent_key).to be_a(String)
+        expect(database.sqls.grep(/\AUPDATE/)).to contain_exactly(include(sent_key))
+      end
+    end
+
+    context 'when the primary key has a name other than id' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          String :uuid, primary_key: true
+          String :avatar_data, text: true
+        end
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])))
+      end
+
+      after { database.disconnect }
+
+      it 'passes the primary key of the record to the function' do
+        database[:users].insert(uuid: 'a-uuid', avatar_data: cached_data.to_json)
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 'a-uuid', :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(payload.dig('context', 'record')).to eql(%w[SequelUser a-uuid])
+      end
     end
   end
 
