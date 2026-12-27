@@ -359,6 +359,13 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     it 'refuses a callback request with a different signing key' do
       expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'other'), body)).to be(false)
     end
+
+    it 'raises an error for a result that Shrine cannot load, and keeps the cached file in the record' do
+      attacher = User.find(user.id).avatar_attacher
+
+      expect { attacher.lambda_save('versions' => [{ 'original' => original }]) }.to raise_error(Shrine::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
+    end
   end
 
   describe 'a Sequel record in an application without Active Record' do
@@ -619,6 +626,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           user.avatar_attacher.lambda_save(original.merge('context' => context))
 
           expect(JSON.parse(User.find(user.id).avatar_data)).to eql(original.merge('metadata' => metadata))
+        end
+      end
+
+      context 'when the result has no file data' do
+        it 'raises an error and keeps the cached file in the record' do
+          cached_data = original.merge('storage' => 'cache').to_json
+          user.update_column(:avatar_data, cached_data)
+          attacher = User.find(user.id).avatar_attacher
+
+          expect { attacher.lambda_save('context' => context) }.to raise_error(Shrine::Error)
+          expect(User.find(user.id).avatar_data).to eql(cached_data)
         end
       end
 

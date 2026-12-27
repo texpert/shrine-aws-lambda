@@ -241,8 +241,12 @@ class Shrine
         # @return [Object] a truthy value after a successful save, else false or nil. The method returns false if the
         #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
         #   the method does not store it.
+        # @raise [Shrine::Error] if Shrine cannot load the file data of the result. The record then keeps its cached
+        #   file.
         def lambda_save(result)
-          column_value = serialize_column(lambda_file_data(result))
+          data = lambda_file_data(result)
+          check_file_data(data)
+          column_value = serialize_column(data)
           saved = atomic_persist { record.__send__(:"#{attribute}=", column_value) }
           reload if saved
           saved
@@ -291,6 +295,13 @@ class Shrine
           original&.dig('metadata')&.delete('key')
 
           data
+        end
+
+        # Shrine must be able to load the data that the record gets. The error comes before the save, so the record
+        # keeps its cached file.
+        def check_file_data(data)
+          file = uploaded_file(data)
+          raise Error, 'The Lambda result has no file data!' if file.respond_to?(:empty?) && file.empty?
         end
 
         def lambda_default_values
