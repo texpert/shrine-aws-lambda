@@ -29,13 +29,16 @@ end
 RSpec.describe Shrine::Plugins::AwsLambda do
   let(:filename) { 'some_file.png' }
   let(:shrine) { Class.new(Shrine) }
-  let(:settings) { Shrine::Plugins::AwsLambda::SETTINGS.dup }
+  let(:settings) { Shrine::Plugins::AwsLambda::SETTINGS.merge(signing_secret: 'the secret of the application') }
   let(:user) { user_class.new }
   let(:user_class) do
     user_class = stub_const('User', Class.new(ActiveRecord::Base))
     user_class.table_name = :users
     user_class
   end
+
+  # The key that the plugin derives for the attachment that the record holds in the database.
+  def signing_key(record = User.find(user.id)) = record.avatar_attacher.__send__(:lambda_signing_key)
 
   # Signs the request as the Lambda function does, with the given secret.
   def signed_headers(body, secret, url: Shrine.opts[:callback_url])
@@ -62,7 +65,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
 
     context 'when an option with an unknown key is passed' do
-      let(:option) { { callback_url: 'some_url', unknown_key: 'some value' } }
+      let(:option) { { callback_url: 'some_url', signing_secret: 'a secret', unknown_key: 'some value' } }
 
       context 'when Shrine logger is enabled' do
         it 'logs the unsupported options' do
@@ -88,6 +91,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect { shrine.plugin :aws_lambda, option }
           .to raise_exception(Shrine::Plugins::AwsLambda::Error,
                               'The :callback_url option is required for Lambda plugin')
+      end
+    end
+
+    context 'when the signing secret is not passed' do
+      it 'raises an error' do
+        expect { shrine.plugin :aws_lambda, callback_url: 'some_url' }
+          .to raise_exception(Shrine::Plugins::AwsLambda::Error,
+                              'The :signing_secret option is required for Lambda plugin')
       end
     end
   end
@@ -160,7 +171,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       let(:cached_data) do
         { 'id' => 'd46bd213658257d4913247d62d74760f.png', 'storage' => 'cache',
-          'metadata' => { 'filename' => 'aurel.png', 'key' => 'big_secret' } }
+          'metadata' => { 'filename' => 'aurel.png' } }
       end
 
       before do
@@ -257,47 +268,79 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         before { user.update_column(:avatar_data, cached_data.to_json) }
 
         it 'accepts a request that is signed for the URL of the context' do
-          headers = signed_headers(body, 'big_secret', url: 'https://example.com/other')
+          headers = signed_headers(body, signing_key, url: 'https://example.com/other')
 
           expect(Shrine::Attacher.lambda_authorize(headers, body)).to be_a(Array)
         end
 
         it 'returns false for a request that is signed for the URL of the plugin' do
-          expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)).to be(false)
+          expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key), body)).to be(false)
         end
       end
 
       context 'when the request has a correct AWS signature' do
         let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
 
-        context 'when the secret is the signing key of the stored attachment' do
-          it 'returns the attacher and the hash of the parsed result from Lambda' do
-            user.update_column(:avatar_data, cached_data.to_json)
+        context 'when the secret is the key that the plugin derives for the attachment' do
+          before { user.update_column(:avatar_data, cached_data.to_json) }
 
-            attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)
+          it 'returns the attacher and the hash of the parsed result from Lambda' do
+            attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key), body)
 
             expect(attacher.record).to eql(user)
             expect(result).to eql(JSON.parse(body))
           end
+
+          it 'derives the key from the signing secret, the record, the attachment name and the file' do
+            message = ['User', user.id, 'avatar', 'cache', cached_data['id']].to_json
+
+            expect(signing_key).to eql(OpenSSL::HMAC.hexdigest('SHA256', 'the secret of the application', message))
+          end
         end
 
-        context 'when the secret is a signing key that came with the assigned file data' do
+        context 'when the secret is a key from the metadata of the file' do
           it 'returns false' do
-            allow(Shrine::Attacher).to receive(:lambda_process) # The background job did not run yet
-            user.update!(avatar: cached_data.to_json)
+            cached_data['metadata']['key'] = 'big_secret'
+            user.update_column(:avatar_data, cached_data.to_json)
 
-            expect(user.reload.avatar.metadata).to eql('filename' => 'aurel.png')
             expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)).to be(false)
           end
         end
 
-        context 'when the application assigns file data with a signing key as a hash' do
-          it 'removes the key from the attachment and keeps the hash of the application' do
-            cached_data['metadata'].freeze
-            user.avatar_attacher.assign(cached_data)
+        context 'when the secret is the key of another record' do
+          it 'returns false' do
+            user.update_column(:avatar_data, cached_data.to_json)
+            other_user = User.create!
+            other_user.update_column(:avatar_data, cached_data.to_json)
+            other_key = signing_key(User.find(other_user.id))
 
-            expect(user.avatar.metadata).to eql('filename' => 'aurel.png')
-            expect(cached_data['metadata']).to eql('filename' => 'aurel.png', 'key' => 'big_secret')
+            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, other_key), body)).to be(false)
+          end
+        end
+
+        context 'when the record holds another file than the function got' do
+          it 'returns false' do
+            user.update_column(:avatar_data, cached_data.to_json)
+            headers = signed_headers(body, signing_key)
+            user.update_column(:avatar_data, cached_data.merge('id' => 'new.png').to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+          end
+        end
+
+        context 'when the result of the request is already saved' do
+          let(:body) do
+            { context:  { record: ['User', user.id], name: 'avatar' },
+              original: { id: 'stored.png', storage: 'store', metadata: {} } }.to_json
+          end
+
+          it 'returns false for the same request' do
+            user.update_column(:avatar_data, cached_data.to_json)
+            headers = signed_headers(body, signing_key)
+            attacher, result = Shrine::Attacher.lambda_authorize(headers, body)
+            attacher.lambda_save(result)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
           end
         end
 
@@ -308,21 +351,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
             expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
           end
 
-          it 'returns false for an attachment that has no signing key' do
-            cached_data['metadata'].delete('key')
-            user.update_column(:avatar_data, cached_data.merge('storage' => 'store').to_json)
-
-            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
-          end
-
-          it 'returns false for an attachment that has an empty signing key' do
-            cached_data['metadata']['key'] = ''
-            user.update_column(:avatar_data, cached_data.to_json)
-
-            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
-          end
-
-          it 'returns false for an attachment that has a different signing key' do
+          it 'returns false for a record that has an attachment' do
             user.update_column(:avatar_data, cached_data.to_json)
 
             expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
@@ -342,13 +371,13 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       user_class.table_name = :json_users
       user_class.include shrine.attachment(:avatar)
       user.save!
-      user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: { key: 'big_secret' } })
+      user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: {} })
     end
 
     after { ActiveRecord::Base.remove_connection }
 
     it 'authorizes the callback request and stores the result as a hash' do
-      attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)
+      attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key), body)
       attacher.lambda_save(result)
 
       saved_user = User.find(user.id)
@@ -380,7 +409,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end)
     end
     let(:database) { Sequel.sqlite }
-    let(:cached_data) { { id: 'cached.png', storage: 'cache', metadata: { key: 'big_secret' } } }
+    let(:cached_data) { { id: 'cached.png', storage: 'cache', metadata: {} } }
     let(:user_class) do
       database.create_table(:users) do
         primary_key :id
@@ -402,14 +431,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     after { database.disconnect }
 
     it 'authorizes the callback request and stores the result in the record of the request' do
-      attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)
+      attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(user_class[2])), body)
 
       expect(attacher.lambda_save(result)).to be_truthy
       expect(user_class[2].avatar.data).to eql('id' => 'original.png', 'storage' => 'store', 'metadata' => {})
       expect(user_class[1].avatar).to be_nil
     end
 
-    it 'passes the record of the job to the function and saves the signing key' do
+    it 'passes the record of the job and the derived key to the function, and keeps the key out of the record' do
       client = Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } })
       allow_any_instance_of(SequelUploader::Attacher).to receive_messages(function_available?: true,
                                                                           get_upload_options:  nil,
@@ -420,7 +449,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       payload = JSON.parse(client.api_requests.last[:params][:payload])
       expect(payload.dig('context', 'record')).to eql(['SequelUser', 2])
-      expect(user_class[2].avatar.metadata['key']).to eql(payload.dig('attachment', 'metadata', 'key'))
+      expect(payload.dig('attachment', 'metadata', 'key')).to eql(signing_key(user_class[2]))
+      expect(user_class[2].avatar.metadata).not_to have_key('key')
     end
   end
 
@@ -461,13 +491,12 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end)
       end
 
-      it 'saves the signing key that the function receives' do
+      it 'sends a key to the function and does not write the record' do
         Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
                                         { 'id' => 'cached.png', 'storage' => 'cache' })
 
-        sent_key = payload.dig('attachment', 'metadata', 'key')
-        expect(sent_key).to be_a(String)
-        expect(database.sqls.grep(/\AUPDATE/)).to contain_exactly(include(sent_key))
+        expect(payload.dig('attachment', 'metadata', 'key')).to be_a(String)
+        expect(database.sqls.grep(/\AUPDATE/)).to be_empty
       end
     end
 
@@ -541,19 +570,16 @@ RSpec.describe Shrine::Plugins::AwsLambda do
                                                                             lambda_client:       aws_lambda_client)
       end
 
-      it 'has already saved the signing key that the function receives' do
-        sent_key = saved_key = nil
-        aws_lambda_client.stub_responses(:invoke, lambda { |request|
-          sent_key  = JSON.parse(request.params[:payload]).dig('attachment', 'metadata', 'key')
-          saved_key = JSON.parse(User.find(user.id).avatar_data).dig('metadata', 'key')
-          { status_code: 202 }
-        })
+      it 'sends the derived key to the function and keeps it out of the record' do
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
 
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
         user.save!
 
-        expect(sent_key).to be_a(String)
-        expect(saved_key).to eql(sent_key)
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload.dig('attachment', 'metadata', 'key')).to eql(signing_key)
+        expect(JSON.parse(User.find(user.id).avatar_data)['metadata']).not_to have_key('key')
+        expect(user.avatar.metadata).not_to have_key('key')
       end
 
       it 'passes the callback URL that the uploader sets, also in the context' do

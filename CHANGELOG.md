@@ -7,16 +7,17 @@
 **Breaking changes:**
 
 - The gem needs Ruby 3.3 or later and Shrine 3.11 or later [\#6](https://github.com/texpert/shrine-aws-lambda/pull/6) ([texpert](https://github.com/texpert))
+- The plugin needs the new option `signing_secret`. It derives the signing key of a Lambda callback request from this secret, and no longer stores the key in the record. The application refuses the result of a function that started before the upgrade [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 
 **Fixed bugs:**
 
-- Refuse a Lambda callback request when the attachment has no signing key [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
-- Remove a signing key from the cached file data that the application receives, so that a visitor cannot sign a callback request. The metadata field `key` is thus reserved: an application that stores its own value there must use another name [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Refuse a Lambda callback request that is signed with the string `key`, which the plugin accepted for a record with no signing key [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Refuse a Lambda callback request that is signed with a key from the metadata of the file. A visitor could send such a key with the cached file data. The JSON of the record also showed the key of the plugin [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Refuse a Lambda callback request with no `Authorization` header or a malformed one, where `lambda_authorize` raised an error [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Store only the file data of the original file when the Lambda result has no versions [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Store the other versions when the Lambda function could not make one of them [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
-- Save the signing key in the record before the invocation of the Lambda function, so that a fast callback request finds it. Remove a database transaction around `lambda_process` from your background job [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
-- Support a data column with the type `json` or `jsonb` in `lambda_process`, `lambda_authorize` and `lambda_save` [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Accept a Lambda callback request that arrives soon after the invocation. The record did not have the signing key at that time [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Support a data column with the type `json` or `jsonb` in `lambda_authorize` and `lambda_save` [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Find and save the record of a Sequel model, also in an application without Active Record [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Keep a new attachment that the user stored before `lambda_save` saves the result of the old file. `lambda_save` then returns false [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Return the stored file from the attacher and the record after `lambda_save`, and not the cached file [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))

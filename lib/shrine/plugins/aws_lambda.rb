@@ -19,6 +19,7 @@ class Shrine
                    retry_limit:       :optional,
                    secret_access_key: :optional,
                    session_token:     :optional,
+                   signing_secret:    :required,
                    stub_responses:    :optional,
                    validate_params:   :optional }.freeze
 
@@ -72,11 +73,12 @@ class Shrine
 
         # Parses the payload of the Lambda request to the callback URL and loads the Shrine Attacher from the
         # received context.
-        # Fetches the signing key from the attacher's record metadata and uses it for calculating the signature of the
-        # received from Lambda request. Then it compares the calculated and received signatures.
+        # Derives the signing key from the `signing_secret` option and from the file that the record holds, and uses
+        # it for calculating the signature of the received from Lambda request. Then it compares the calculated and
+        # received signatures.
         #
         # If the signatures are equal, it returns the attacher and the hash of the parsed result from Lambda, else -
-        # it returns false. It also returns false if the record metadata has no signing key.
+        # it returns false. It also returns false if the record does not hold the file that the function got.
         # @param [Hash] headers from the Lambda request
         # @option headers [String] 'User-Agent' The AWS Lambda function user agent
         # @option headers [String] 'Content-Type' 'application/json'
@@ -87,7 +89,7 @@ class Shrine
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
         #   received headers matches locally computed AWS signature
         # @return [false] if signature in received headers doesn't match locally computed AWS signature, or if the
-        #   attacher's record metadata has no signing key, or if the body does not have the format of a Lambda result
+        #   record holds no file, or if the body does not have the format of a Lambda result
         # @raise the error of the model if the record does not exist, for example because the user deleted it
         def lambda_authorize(headers, body)
           result = parse_result(body)
@@ -141,7 +143,7 @@ class Shrine
         end
 
         def signature_matched?(attacher, headers, body, url)
-          signing_key = stored_signing_key(attacher)
+          signing_key = attacher.__send__(:lambda_signing_key)
           return false unless signing_key
 
           incoming_auth_header = auth_header_hash(headers['Authorization'])
@@ -157,16 +159,6 @@ class Shrine
 
           # The time of this comparison does not depend on the number of equal bytes.
           OpenSSL.secure_compare(incoming_auth_header['Signature'].to_s, calculated_signature)
-        end
-
-        # The attacher's record has a signing key only between the Lambda function invocation and the saving of
-        # its result. No other secret can sign the request.
-        # @return [String, nil] the signing key from the attacher's record metadata
-        def stored_signing_key(attacher)
-          file = attacher.file
-          key = file.metadata['key'] if file.is_a?(Shrine::UploadedFile)
-
-          key if key.is_a?(String) && !key.empty?
         end
 
         def build_signer(headers, secret_access_key, security_token = nil)
@@ -192,9 +184,9 @@ class Shrine
         # Triggers AWS Lambda processing defined by the user in the uploader's `lambda_process_versions` method,
         # first checking if the specified Lambda function is available (raising an error if not).
         #
-        # Generates a random key, stores the key into the cached file metadata, and passes the key to the Lambda
-        # function for signing the request. The record is saved with the key before the invocation. Do not call this
-        # method in a database transaction: the callback request cannot read the key before the transaction ends.
+        # Derives a signing key from the `signing_secret` option, and passes the key to the Lambda function for
+        # signing the request. The key goes into the metadata of the cached file in the payload only: the record does
+        # not get it, and this method does not save the record.
         #
         # Stores the class name and the primary key of the DB record, the attachment name, the attacher class name and
         # the callback URL into the context attribute of the Lambda function invocation payload. Also stores the cached
@@ -217,9 +209,6 @@ class Shrine
                                  'name'         => name,
                                  'shrine_class' => self.class.name,
                                  'callback_url' => assembly[:callbackURL] }
-          # The result can arrive soon after the invocation, so the record must have the signing key before it.
-          set(cached_file)
-          atomic_persist(cached_file)
 
           response = lambda_client.invoke(function_name:   function,
                                           invocation_type: 'Event',
@@ -231,8 +220,8 @@ class Shrine
         # processed file versions data hashes, or a single file data hash, if there were no versions and the original
         # attached file was just moved to the target storage bucket.
         #
-        # Deletes the signing key, if it is present in the original file's metadata, converts the file data to the
-        # format of the column (a JSON string, or a hash for a `json` or `jsonb` column), and writes it into the
+        # Deletes the signing key, which the function copies into the original file's metadata. Converts the file data
+        # to the format of the column (a JSON string, or a hash for a `json` or `jsonb` column), and writes it into the
         # `attribute` of the Shrine attacher's record.
         #
         # Saves the record without validation, through the `activerecord` or the `sequel` plugin of Shrine. After a
@@ -256,14 +245,20 @@ class Shrine
 
         private
 
-        # Drops the signing key from the data of a cached file that the application receives, for example from a form.
-        # Only `lambda_process` sets the key: a visitor who chooses it could sign a callback request.
-        def cached(...)
-          file = super
-          return file unless file.is_a?(Shrine::UploadedFile)
+        # The key that the Lambda function signs its request with. The record does not hold it. `lambda_process` and
+        # `lambda_authorize` derive it from the `signing_secret` option, the record, the attachment name and the file.
+        # A request is thus valid only while the record holds the file that the function got.
+        # @return [String, nil] the signing key, or nil if the record holds no file or holds versions
+        def lambda_signing_key
+          return unless file.is_a?(Shrine::UploadedFile)
 
-          # The metadata hash can belong to the caller, so it stays as it is.
-          uploaded_file(file.data.merge('metadata' => file.metadata.reject { |name, _| name.to_s == 'key' }))
+          message = [record.class.name, record_id, name, file.storage_key, file.id].to_json
+          OpenSSL::HMAC.hexdigest('SHA256', lambda_signing_secret, message)
+        end
+
+        # The application can load the plugin into `Shrine` or into one uploader class.
+        def lambda_signing_secret
+          shrine_class.opts[:signing_secret] || Shrine.opts[:signing_secret]
         end
 
         # The primary key of a Sequel model can have a name other than `id`.
@@ -271,9 +266,8 @@ class Shrine
           record.class.respond_to?(:with_pk!) ? record.pk : record.id
         end
 
-        # In a `json` or `jsonb` column, the metadata hash of the file is a part of the value that the record holds.
-        # Sequel does not save the column when only the content of that value changes, so the signing key goes into a
-        # copy of the hash.
+        # The signing key goes into a copy of the metadata hash. The file of the attacher thus never holds the key, and
+        # a later save of the record cannot store it.
         def copy_of_cached_file
           cached_file = uploaded_file(file)
           uploaded_file(cached_file.data.merge('metadata' => cached_file.metadata.dup))
@@ -335,7 +329,7 @@ class Shrine
             upload_options = get_upload_options(cached_file, context, s)
             s[1][:upload_options] = upload_options if upload_options
           end
-          cached_file.metadata['key'] = SecureRandom.base64(12)
+          cached_file.metadata['key'] = lambda_signing_key
           assembly[:attachment] = cached_file
         end
 

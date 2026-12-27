@@ -9,7 +9,7 @@ This repository is the Ruby gem `shrine-aws-lambda`, a plugin for the [Shrine](h
 The plugin starts an AWS Lambda function for a file that is already in an S3 bucket. The function sends its result to a callback URL of the application. Keep each step of this flow:
 
 1. The application saves a record with a cached file. A background job then calls `Shrine::Attacher.lambda_process`.
-2. The plugin builds the payload for the function, which the gem calls the assembly. The method `lambda_process_versions` of the uploader gives the function name and the versions.
+2. The plugin builds the payload for the function, which the gem calls the assembly. The method `lambda_process_versions` of the uploader gives the function name and the versions. The payload holds a signing key. The plugin derives the key from its `signing_secret` option, and the record does not hold it.
 3. The plugin starts the function with the invocation type `Event`. The plugin thus does not wait for the result.
 4. The function sends the result in a signed `PUT` request to the callback URL. This is the `callback_url` option of the plugin, or the `callbackURL` that the uploader sets in the assembly.
 5. The endpoint of the application calls `Shrine::Attacher.lambda_authorize`, which checks the signature of the request. Then the endpoint calls `lambda_save` on the attacher, which stores the result in the record.

@@ -59,7 +59,8 @@ either in the [Shrine] initializer, or in [default profile][AWS profiles] in the
 
 Also, for Lambda functions to work, various [AWS Lambda permissions] should be managed on the [Amazon Web Services] side.
 
-Add to the [Shrine]'s initializer file the Shrine-AWS-Lambda plugin registration with the `:callback_url` parameter, 
+Add to the [Shrine]'s initializer file the Shrine-AWS-Lambda plugin registration with the `:callback_url` and
+`:signing_secret` parameters,
 and the [AWS Lambda] functions list retrieval call (which will retrieve the functions list on application initialization 
 and will store the list into the `Shrine.opts[:lambda_function_list]` for further checking):
 
@@ -68,8 +69,26 @@ and will store the list into the `Shrine.opts[:lambda_function_list]` for furthe
 
 # ...
 
-  shrine.plugin :aws_lambda, s3_options.merge(callback_url: "https://#{ENV.fetch('APP_HOST')}/lambda")
+  shrine.plugin :aws_lambda, s3_options.merge(callback_url:   "https://#{ENV.fetch('APP_HOST')}/lambda",
+                                              signing_secret: signing_secret)
   Shrine.lambda_function_list
+```
+
+The `:signing_secret` parameter is a long random value that only the application knows. The plugin derives from it the
+key that the Lambda function signs its request with, so the record does not hold this key. The job that calls
+`lambda_process` and the endpoint that receives the request must use the same value. When the value changes, the
+application refuses the result of each function that already runs.
+
+A [Rails] application can derive the value from its `secret_key_base`:
+
+```ruby
+  signing_secret = Rails.application.key_generator.generate_key('shrine-aws-lambda', 32)
+```
+
+It can also keep a value of its own in its credentials, which `bin/rails secret` can make:
+
+```ruby
+  signing_secret = Rails.application.credentials.aws[:lambda_signing_secret]
 ```
 
 By default, Shrine-AWS-Lambda is using the S3 bucket named `:cache` for retrieving the original file, and the `:store` 
@@ -124,7 +143,10 @@ else
                           "https://#{ENV['APP_HOST'] || 'localhost'}/rapi/lambda"
                          end
 
-   Shrine.plugin :aws_lambda, s3_options.merge!(callback_url: lambda_callback_url)
+   Shrine.plugin :aws_lambda, s3_options.merge!(
+     callback_url:   lambda_callback_url,
+     signing_secret: Rails.application.key_generator.generate_key('shrine-aws-lambda', 32)
+   )
    Shrine.lambda_function_list
   end
 end
@@ -170,13 +192,14 @@ catching the Lambda callback requests.
 #### How it works
 
 Shrine-AWS-Lambda works in such a way that an "assembly" should be created in the `LambdaUploader`, which contains all 
-the information about how the file should be processed. A random generated string is appended to the assembly, stored 
-into the cached file metadata, and used by the Lambda function to sign the requests to the `:callback_url`, 
-along with the AWS `:access_key_id` from the AWS credentials Lambda function is running with.
+the information about how the file should be processed. The plugin derives a signing key from the `:signing_secret`,
+the record, the attachment name and the cached file. The key is appended to the assembly, in the cached file metadata.
+The Lambda function signs its requests to the `:callback_url` with this key and with the AWS `:access_key_id` of its own
+credentials. The record does not hold the key.
 
-The plugin keeps the random string in the metadata field `key` of the cached file, so this field is reserved. The plugin
-removes the field from the cached file data that the application receives, for example from a form. It also removes the
-field from the result that it stores. An application that stores its own value in this field must use another name.
+The plugin sends the key in the metadata field `key` of the cached file, so this field is reserved. In the assembly,
+the plugin replaces a value that the application stored in this field. It also removes the field from the result that
+it stores. An application that stores its own value in this field must use another name.
 
 Processing itself happens asynchronously - the invoked Lambda function will issue a PUT HTTP request to the  
 `:callback_url`, specified in the Shrine's initializer, with the request's payload containing the processing  
@@ -185,9 +208,10 @@ results. If the uploader overrides `callbackURL` in the assembly, the function s
 The request should be intercepted by an endpoint at this URL, and its payload transferred to the 
 `lambda_save` method on successful request authorization. 
 
-The authorization is calculating the HTTP request signature using the random string stored in the cached file and 
-the AWS Lambda function's `:access_key_id` received in the request authorization header. Then, the calculated 
-signature is compared to the received in the same authorization header AWS Lambda signature.
+The authorization is calculating the HTTP request signature using the signing key and the AWS Lambda function's
+`:access_key_id` received in the request authorization header. The plugin derives the key again, from the file that
+the record holds at that time. Then, the calculated signature is compared to the received in the same authorization
+header AWS Lambda signature. A request is thus valid only while the record holds the file that the function got.
 
 #### Usage
 
@@ -351,10 +375,6 @@ class LambdaPromoteJob < Que::Job
   end
 end
 ```
-
-Do not call `lambda_process` in a database transaction. The method saves the signing key in the record and then invokes
-the function. The callback request can arrive before a transaction ends, and the application then refuses it, because it
-cannot read the key yet.
 
 ### Gem Maintenance
 
