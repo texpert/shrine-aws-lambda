@@ -31,13 +31,14 @@ A change of the payload or of the result must agree with the function. Read `ind
 - `spec/support/` holds the helpers of the specs: a fake file, a log capture, and the set-up of the stubbed storages and of the database.
 - `.rubocop.yml` holds the lint settings, with the lists of cops in `enabled.yml` and `disabled.yml`.
 - `bin/` holds the binstubs of the checks: `rubocop`, `rspec` and `bundle-audit`. Bundler generated them (`bundle binstubs`), and the lint does not read them. For the audit, Bundler also writes `bin/bundler-audit`, which starts the same program: do not add it.
+- `gemfiles/shrine_min.gemfile` pins the lowest Shrine version that the gemspec allows. One job of CI uses it (section "CI"). Its lockfile is not in the git tree.
 - `.github/workflows/` holds the workflows `ci.yml` and `experimental.yml` (section "CI").
 - `.tool-versions` pins the Ruby version. `Gemfile.lock` is a tracked file. It has the `ruby` platform and no `CHECKSUMS` section: keep both after each `bundle` command.
 
 ## Ground rules
 
 - **Branch first.** Start from the latest `main`, which is the default branch. `develop` and `shrine-3` are old branches. Use the prefix `feature/`, `fix/`, `security/` or `release/`. A release also goes through a PR (`README.md`, "Preparing a release").
-- **Support range.** The gem supports Ruby 3.3 or later and Shrine 3.11 or later (`README.md`, "Requirements"). `.tool-versions` pins a newer Ruby, so the local specs do not find a method that Ruby 3.3 lacks. The `test` job of CI runs the specs on Ruby 3.3 (section "CI").
+- **Support range.** The gem supports Ruby 3.3 or later and Shrine 3.11 or later (`README.md`, "Requirements"). `.tool-versions` pins a newer Ruby, so the local specs do not find a method that Ruby 3.3 lacks. CI runs the specs on Ruby 3.3, and also on the lowest Shrine version (section "CI"). When you change the lowest Shrine version in the gemspec, change it in `gemfiles/shrine_min.gemfile` in the same PR.
 - **Specs.** A code change ships with specs. A refactor that keeps the behaviour, and a change of docs or config only, need no spec. Say so when a spec is not feasible. The `.rspec` file loads `spec/spec_helper.rb` before each run (`--require spec_helper`), so do not write `require 'spec_helper'` in a spec file.
 - **Approval.** Make no commit and no push before the user approves it. Also wait for approval before you publish the gem on RubyGems or a release on GitHub. A published gem version cannot be replaced.
 - **Prose.** A reader must understand all prose easily. Write short sentences in the active voice, in British English, with plain words. This applies to code comments, commit messages, PR titles and descriptions, spec descriptions and Markdown files.
@@ -69,12 +70,13 @@ This section lists only the problems that make a check fail on an unchanged `mai
 
 ## CI
 
-The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull request and on each push to `main`. It has three jobs:
+The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull request and on each push to `main`. It has four jobs:
 
 - `test` runs `bin/rspec` on Ruby 3.3, 3.4, 4.0 and 4.1. Each Ruby version has a job of its own, with the name `test (Ruby <version>)`.
+- `test (Ruby 3.3, lowest Shrine)` runs `bin/rspec` on Ruby 3.3 with `BUNDLE_GEMFILE=gemfiles/shrine_min.gemfile`. That file pins the lowest Shrine version that the gemspec allows, and Bundler resolves the other gems anew at each run.
 - `lint` runs `bin/rubocop`, without the `-A` flag, on the Ruby of `.tool-versions`.
 - `audit` runs `bin/bundle-audit check --update` on the Ruby of `.tool-versions`. A new advisory can thus fail this job on a commit that changes no gem version.
 
 The workflow `Test upcoming versions` (`.github/workflows/experimental.yml`) runs on the same events. Its job `test (Ruby head)` runs `bin/rspec` on `head`, the development version of Ruby. It is not a suite workflow: its failure stops no merge and no release. When it fails, tell the user, and find whether the cause is in the gem, in a dependency or in Ruby.
 
-Each job installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).
+Each job, except `test (Ruby 3.3, lowest Shrine)`, installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).

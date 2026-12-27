@@ -1,0 +1,9 @@
+# frozen_string_literal: true
+
+# The lowest Shrine version that the gemspec allows. The job `test (Ruby 3.3, lowest Shrine)` of CI
+# uses this file. It has no lockfile in the git tree, so each run resolves the other gems anew.
+source 'https://rubygems.org'
+
+gemspec path: '..'
+
+gem 'shrine', '3.11.0'

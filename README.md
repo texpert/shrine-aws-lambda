@@ -366,7 +366,8 @@ $ bin/bundle-audit check --update
 ```
 
 The `CI` workflow (`.github/workflows/ci.yml`) runs on each pull request and on each push to `main`. It runs the specs
-on Ruby 3.3, 3.4, 4.0 and 4.1, the lint and the audit of the gems.
+on Ruby 3.3, 3.4, 4.0 and 4.1, the lint and the audit of the gems. One more job runs the specs on Ruby 3.3 with the
+lowest supported Shrine version, which `gemfiles/shrine_min.gemfile` pins.
 
 The `Test upcoming versions` workflow (`.github/workflows/experimental.yml`) runs the specs on the development version
 of Ruby. Its failure shows a possible problem with the next Ruby release. It does not fail the `CI` workflow.
