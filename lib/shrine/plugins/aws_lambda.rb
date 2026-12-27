@@ -114,7 +114,7 @@ class Shrine
 
           context = result['context']
           signing_key = AwsLambda.signing_key(shrine_class, context)
-          return false unless signature_matched?(signing_key, headers, body, callback_url(context))
+          return false unless signature_matched?(signing_key, headers, body, context['callback_url'])
 
           attacher = context_attacher(context)
           holds_file?(attacher, context['file']) && [attacher, result]
@@ -138,13 +138,15 @@ class Shrine
           return false unless pair?(context['record']) && context['record'].first.is_a?(String)
           return false unless pair?(context['file']) && context['file'].all?(String)
 
-          context['callback_url'].nil? || http_url?(context['callback_url'])
+          http_url?(context['callback_url'])
         end
 
         def pair?(value)
           value.is_a?(Array) && value.size == 2
         end
 
+        # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds
+        # it.
         def http_url?(url)
           uri = URI.parse(url.to_s)
           uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
@@ -169,12 +171,6 @@ class Shrine
         # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
         def find_record(record_class, id)
           record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
-        end
-
-        # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds
-        # it. A function that `lambda_process` started before an upgrade of the gem has no URL in its context.
-        def callback_url(context)
-          context['callback_url'] || Shrine.opts[:callback_url]
         end
 
         def signature_matched?(signing_key, headers, body, url)

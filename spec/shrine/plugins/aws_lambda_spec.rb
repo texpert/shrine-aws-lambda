@@ -39,7 +39,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
   # The context that `lambda_process` sends for a record with a cached file.
   def lambda_context(class_name, id, file_id, **more)
-    { record: [class_name, id], name: 'avatar', file: ['cache', file_id], **more }
+    { record: [class_name, id], name: 'avatar', file: ['cache', file_id], callback_url: 'https://example.com/lambda',
+      **more }
   end
 
   # The key that the plugin derives for the context of a request body or of a function payload.
@@ -49,8 +50,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     OpenSSL::HMAC.hexdigest('SHA256', 'the secret of the application', message)
   end
 
-  # Signs the request as the Lambda function does, with the given secret.
-  def signed_headers(body, secret, url: Shrine.opts[:callback_url])
+  # Signs the request as the Lambda function does, with the given secret, for the callback URL of the context.
+  def signed_headers(body, secret, url: JSON.parse(body).dig('context', 'callback_url'))
     signer = Aws::Sigv4::Signer.new(service: 'handler', region: 'us-east-1', access_key_id: 'AKIAI2YBN2CKB6DH77ZQ',
                                     secret_access_key: secret, apply_checksum_header: false)
     date = '20200307T210133Z'
@@ -212,7 +213,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           allow_any_instance_of(Aws::Sigv4::Signer).to receive(:sign_request).and_return(signature)
           expect_any_instance_of(Aws::Sigv4::Signer)
             .to receive(:sign_request).with(http_method: 'PUT',
-                                            url:         Shrine.opts[:callback_url],
+                                            url:         'https://texpert.localtunnel.me/lambda',
                                             headers:     { 'X-Amz-Date' => headers['X-Amz-Date'] },
                                             body:        body)
 
@@ -261,6 +262,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
          '{"context":{"record":["User",1]}}', '{"context":{"name":"avatar","record":["User",1]}}',
          '{"context":{"name":"avatar","record":["User",1],"file":["cache"]}}',
          '{"context":{"name":"avatar","record":["User",1],"file":["cache",1]}}',
+         '{"context":{"name":"avatar","record":["User",1],"file":["cache","a.png"]}}',
          '{"context":{"name":"avatar","record":["User",1],"file":["cache","a.png"],"callback_url":"not a URL"}}']
           .each do |malformed_body|
           it "returns false for #{malformed_body.inspect}" do
@@ -364,7 +366,9 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
 
         it 'returns false for a request that is signed for the URL of the plugin' do
-          expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key), body)).to be(false)
+          headers = signed_headers(body, signing_key, url: Shrine.opts[:callback_url])
+
+          expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
         end
       end
 
