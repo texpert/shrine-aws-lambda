@@ -52,7 +52,7 @@ The gem has no `bin/` folder, so each command starts with `bundle exec`. The sui
 
 ## Known problems
 
-No problem is known at this time. When you find a problem that your branch did not cause, add it here with the way to work around it.
+This section lists only the problems that make a check fail on an unchanged `main`. No such problem is known at this time. When you find one, add it here with the way to work around it. Tell the user about any other defect of the gem, and do not write it here: this repository is public.
 
 ## CI
 
