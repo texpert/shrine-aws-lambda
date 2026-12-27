@@ -1,4 +1,4 @@
-# Runs on: each push and each pull request.
+# Runs on: each pull request, and each push to `main`.
 # Checks:  `CI / test (Ruby <version>)` and `CI / lint`.
 #
 # `Gemfile.lock` is in the git tree. Thus `bundler-cache: true` installs the same gem versions in each
@@ -7,12 +7,13 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
-# A new push to a branch stops the run of the commit before it. A run on `main` always completes.
+# A new push to a pull request stops the run of the commit before it. A run on `main` always completes.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

@@ -67,7 +67,7 @@ This section lists only the problems that make a check fail on an unchanged `mai
 
 ## CI
 
-The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each push and each pull request. It has two jobs:
+The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull request and on each push to `main`. It has two jobs:
 
 - `test` runs `bundle exec rspec` on Ruby 3.3, 3.4, 4.0, 4.1 and `head`. Each Ruby version has a job of its own, with the name `test (Ruby <version>)`. `head` is the development version of Ruby. A failure on `head` does not fail the workflow, so read the log of that job to know its result.
 - `lint` runs `bundle exec rubocop`, without the `-A` flag, on the Ruby of `.tool-versions`.
