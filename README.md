@@ -252,18 +252,28 @@ The default options used by Shrine-AWS-Lambda plugin are the following:
 ```ruby
   { callbackURL:    Shrine.opts[:callback_url],
     copy_original:  true,
-    storages:       Shrine.buckets_to_use(%i[cache store]),
+    storages:       { 'cache' => { name: 'cache_bucket_name', prefix: 'cache' },
+                      'store' => { name: 'store_bucket_name', prefix: 'store' } },
     target_storage: :store }
 ```
+
+The plugin takes the bucket name and the prefix in `storages` from the `:cache` and `:store` storages of [Shrine].
 
 These options could be overridden in the `LambdaUploader` specifying them as the `assembly` keys:
 
 ```ruby
   assembly[:callbackURL]    = some_callback_url
   assembly[:copy_original]  = false               # If this is `false`, only the processed file versions will be stored     
-  assembly[:storages]       = Shrine.buckets_to_use(%i[cache store other_store])
   assembly[:target_storage] = :other_store
+  assembly[:storages]       = %i[cache store other_store].to_h do |key|
+    storage = Shrine.storages[key]
+    [key.to_s, { name: storage.bucket.name, prefix: storage.prefix }]
+  end
 ```
+
+Your `storages` hash replaces the default one, so name each storage that the function reads or writes. The
+[lambda-image-resize] function also needs the `:acl` upload option of each storage that it writes to. Thus add
+`other_store` to the `upload_options` plugin of the uploader.
 
 Any S3 buckets could be specified, as long as the buckets are defined in the Shrine's initializer file.
 
