@@ -571,8 +571,8 @@ $ gem owner shrine-aws-lambda -a friend@example.com
 Use this procedure only when GitHub Actions is not available or when the workflow is broken. To complete a release that
 failed after the push to RubyGems, follow the end of the section "Publishing a release" instead.
 
-You must be an owner of the gem on RubyGems, with your RubyGems credentials in the `~/.gem/credentials` file
-(`$ gem signin` writes them). The gemspec sets `rubygems_mfa_required`, so `gem push` asks for a one-time code.
+You must be an owner of the gem on RubyGems. Sign in to RubyGems with `$ gem signin` first. The gemspec sets
+`rubygems_mfa_required`, so `gem push` asks for a one-time code.
 
 Start after the merge of the release pull request, when the `CI` run of the merge commit is green.
 
