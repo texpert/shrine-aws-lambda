@@ -21,6 +21,8 @@
 
 ## Environment normalization:
 /.bundle/
+# The lock of a gemfile of `gemfiles/`. CI resolves it anew at each run.
+/gemfiles/*.gemfile.lock
 /vendor/bundle
 /lib/bundler/man/
 

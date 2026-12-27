@@ -1,0 +1,103 @@
+# Runs on: each pull request, and each push to `main`.
+# Checks:  `CI / test (Ruby <version>)`, `CI / test (Ruby 3.3, lowest Shrine)`, `CI / lint` and
+#          `CI / audit`.
+#
+# `Gemfile.lock` is in the git tree. Thus `bundler-cache: true` installs the same gem versions in each
+# job, except `test (Ruby 3.3, lowest Shrine)`, and keeps them in a cache.
+#
+# The workflow `Test upcoming versions` (experimental.yml) runs the specs on the development version
+# of Ruby.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the commit before it. Each run on `main` has a group of
+# its own, because GitHub cancels a pending run when a newer run enters its group.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (Ruby ${{ matrix.ruby }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.3', '3.4', '4.0', '4.1']
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+
+      # The specs stub the AWS clients and use an SQLite database in memory.
+      - name: Run the specs
+        run: bin/rspec
+
+  # The other `test` jobs use the Shrine version of `Gemfile.lock`, which is the newest one. This job
+  # uses the lowest Ruby and the lowest Shrine that the gemspec allows.
+  test_lowest:
+    name: test (Ruby 3.3, lowest Shrine)
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/shrine_min.gemfile
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Run the specs
+        run: bin/rspec
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: .tool-versions
+          bundler-cache: true
+
+      - name: Lint the code
+        run: bin/rubocop
+
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: .tool-versions
+          bundler-cache: true
+
+      # `--update` gets the newest list of advisories before the check.
+      - name: Look for known vulnerabilities in the gems of Gemfile.lock
+        run: bin/bundle-audit check --update

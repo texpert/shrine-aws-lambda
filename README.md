@@ -353,11 +353,27 @@ $ bundle install
 Run the lint and then the specs before each commit. Run the lint first, because an autocorrection can change the code:
 
 ```bash
-$ bundle exec rubocop -A
-$ bundle exec rspec
+$ bin/rubocop -A
+$ bin/rspec
 ```
 
 The specs need no AWS account. They use stubbed AWS responses and an SQLite database in memory.
+
+After a change of the gemspec or of the `Gemfile.lock` file, also look for known vulnerabilities in the gems:
+
+```bash
+$ bin/bundle-audit check --update
+```
+
+The `CI` workflow (`.github/workflows/ci.yml`) runs on each pull request and on each push to `main`. It runs the specs
+on Ruby 3.3, 3.4, 4.0 and 4.1, the lint and the audit of the gems. One more job runs the specs on Ruby 3.3 with the
+lowest supported Shrine version, which `gemfiles/shrine_min.gemfile` pins.
+
+The `Test upcoming versions` workflow (`.github/workflows/experimental.yml`) runs the specs on the development version
+of Ruby. Its failure shows a possible problem with the next Ruby release. It does not fail the `CI` workflow.
+
+In both workflows, a new push to a pull request stops the run of the commit before it. Each push to `main` gets its own
+run, which a newer run does not stop.
 
 #### Changelog
 
