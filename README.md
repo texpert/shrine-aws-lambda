@@ -632,7 +632,7 @@ article], which pointed me to use the [Sharp] library for image resizing.
 
 ## License
 
-[MIT](/LICENSE.txt)
+[MIT](/LICENSE)
 
 [Amazon]: https://www.amazon.com
 [Amazon Web Services]: https://aws.amazon.com
