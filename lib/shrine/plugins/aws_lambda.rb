@@ -212,6 +212,14 @@ class Shrine
 
         private
 
+        # Drops the signing key from the data of a cached file that the application receives, for example from a form.
+        # Only `lambda_process` sets the key: a visitor who chooses it could sign a callback request.
+        def cached(...)
+          file = super
+          file.metadata.reject! { |name, _| name.to_s == 'key' } if file.is_a?(Shrine::UploadedFile)
+          file
+        end
+
         # The Lambda function sends the single file data hash in the `original` attribute of the result. Only this
         # hash is the data of the attachment: Shrine cannot load the result hash as one file.
         # @param [Hash] result

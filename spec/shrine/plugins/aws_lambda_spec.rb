@@ -226,6 +226,16 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           end
         end
 
+        context 'when the secret is a signing key that came with the assigned file data' do
+          it 'returns false' do
+            allow(Shrine::Attacher).to receive(:lambda_process) # The background job did not run yet
+            user.update!(avatar: cached_data.to_json)
+
+            expect(user.reload.avatar.metadata).to eql('filename' => 'aurel.png')
+            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)).to be(false)
+          end
+        end
+
         context 'when the secret is the string "key"' do
           let(:headers) { signed_headers(body, 'key') }
 
