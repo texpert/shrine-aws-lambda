@@ -8,6 +8,10 @@
 
 - The gem needs Ruby 3.3 or later and Shrine 3.11 or later [\#6](https://github.com/texpert/shrine-aws-lambda/pull/6) ([texpert](https://github.com/texpert))
 
+**Fixed bugs:**
+
+- Correct the changelog link that the page of the gem on RubyGems shows [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
+
 **Merged pull requests:**
 
 - Add the `Release` workflow, which publishes a version of the gem on RubyGems as a trusted publisher and then makes the tag and the GitHub release. A tag of a new version has no `v` before the number [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
