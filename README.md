@@ -75,6 +75,9 @@ and will store the list into the `Shrine.opts[:lambda_function_list]` for furthe
 By default, Shrine-AWS-Lambda is using the S3 bucket named `:cache` for retrieving the original file, and the `:store` 
 named S3 bucket for storing the resulting files.
 
+Shrine-AWS-Lambda saves the records through the `activerecord` or the `sequel` plugin of [Shrine], so one of them must be
+included into the Shrine's initializer.
+
 Shrine-AWS-Lambda uses the [Shrine backgrounding plugin] for asynchronous operation, so this plugin should be also 
 included into the Shrine's initializer.
 

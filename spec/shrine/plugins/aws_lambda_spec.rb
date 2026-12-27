@@ -4,6 +4,7 @@ require 'active_record'
 require 'shrine'
 require 'shrine/plugins/activerecord'
 require 'shrine/plugins/instrumentation'
+require 'shrine/plugins/sequel'
 require 'shrine/storage/s3'
 require 'shrine/plugins/aws_lambda'
 
@@ -317,6 +318,62 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
     it 'refuses a callback request with a different signing key' do
       expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'other'), body)).to be(false)
+    end
+  end
+
+  describe 'a Sequel record in an application without Active Record' do
+    let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+    let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }
+    let(:body) { { context: { record: ['SequelUser', user.id], name: 'avatar' }, original: original }.to_json }
+    let(:uploader) do
+      stub_const('SequelUploader', Class.new(Shrine) do
+        plugin :sequel
+
+        def lambda_process_versions(_io, _context) = { function: 'Resize' }
+      end)
+    end
+    let(:database) { Sequel.sqlite }
+    let(:cached_data) { { id: 'cached.png', storage: 'cache', metadata: { key: 'big_secret' } } }
+    let(:user_class) do
+      database.create_table(:users) do
+        primary_key :id
+        String :avatar_data, text: true
+      end
+      stub_const('SequelUser', Class.new(Sequel::Model(database[:users])))
+    end
+    let(:user) { user_class[2] }
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.include uploader::Attachment(:avatar)
+      user_class.create
+      user_class.create(avatar_data: cached_data.to_json)
+      ActiveRecord::Base.remove_connection
+      hide_const('ActiveRecord')
+    end
+
+    after { database.disconnect }
+
+    it 'authorizes the callback request and stores the result in the record of the request' do
+      attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)
+
+      expect(attacher.lambda_save(result)).to be_truthy
+      expect(user_class[2].avatar.data).to eql('id' => 'original.png', 'storage' => 'store', 'metadata' => {})
+      expect(user_class[1].avatar).to be_nil
+    end
+
+    it 'passes the record of the job to the function and saves the signing key' do
+      client = Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } })
+      allow_any_instance_of(SequelUploader::Attacher).to receive_messages(function_available?: true,
+                                                                          get_upload_options:  nil,
+                                                                          lambda_client:       client)
+
+      Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                      { 'id' => 'cached.png', 'storage' => 'cache' })
+
+      payload = JSON.parse(client.api_requests.last[:params][:payload])
+      expect(payload.dig('context', 'record')).to eql(['SequelUser', 2])
+      expect(user_class[2].avatar.metadata['key']).to eql(payload.dig('attachment', 'metadata', 'key'))
     end
   end
 

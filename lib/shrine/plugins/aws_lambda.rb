@@ -63,7 +63,7 @@ class Shrine
         # processing method. Intended to be used in a background job.
         def lambda_process(attacher_class, record_class, record_id, name, file_data)
           attacher_class = Object.const_get(attacher_class)
-          record         = Object.const_get(record_class).find(record_id) # if using Active Record
+          record         = find_record(record_class, record_id)
 
           attacher = attacher_class.retrieve(model: record, name: name, file: file_data)
           attacher.lambda_process
@@ -95,7 +95,7 @@ class Shrine
           context_record = context['record']
           record_class   = context_record[0]
           record_id      = context_record[1]
-          record         = Object.const_get(record_class).find(record_id)
+          record         = find_record(record_class, record_id)
           attacher_name  = context['name']
           attacher       = record.__send__(:"#{attacher_name}_attacher")
 
@@ -105,6 +105,12 @@ class Shrine
         end
 
         private
+
+        # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
+        def find_record(class_name, id)
+          record_class = Object.const_get(class_name)
+          record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
+        end
 
         def signature_matched?(attacher, headers, body)
           signing_key = stored_signing_key(attacher)
@@ -200,17 +206,11 @@ class Shrine
         # format of the column (a JSON string, or a hash for a `json` or `jsonb` column), and writes it into the
         # `attribute` of the Shrine attacher's record.
         #
-        # Chooses the `save_method` either for the ActiveRecord or for Sequel, and saves the record.
+        # Saves the record without validation, through the `activerecord` or the `sequel` plugin of Shrine.
         # @param [Hash] result
         def lambda_save(result)
           record.__send__(:"#{attribute}=", serialize_column(lambda_file_data(result)))
-          save_method = case record
-                        when ActiveRecord::Base
-                          :save
-                        when ::Sequel::Model
-                          :save_changes
-                        end
-          record.__send__(save_method, validate: false)
+          persist
         end
 
         private
