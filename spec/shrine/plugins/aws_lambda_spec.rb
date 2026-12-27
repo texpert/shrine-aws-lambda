@@ -147,6 +147,22 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
       let(:signature) { instance_double(Aws::Sigv4::Signature) }
 
+      let(:cached_data) do
+        { 'id' => 'd46bd213658257d4913247d62d74760f.png', 'storage' => 'cache',
+          'metadata' => { 'filename' => 'aurel.png', 'key' => 'big_secret' } }
+      end
+
+      # Signs the request as the Lambda function does, with the given secret.
+      def signed_headers(body, secret)
+        signer = Aws::Sigv4::Signer.new(service: 'handler', region: 'us-east-1', access_key_id: 'AKIAI2YBN2CKB6DH77ZQ',
+                                        secret_access_key: secret, apply_checksum_header: false)
+        date = '20200307T210133Z'
+        signature = signer.sign_request(http_method: 'PUT', url: Shrine.opts[:callback_url],
+                                        headers: { 'X-Amz-Date' => date }, body: body)
+
+        { 'X-Amz-Date' => date, 'Authorization' => signature.headers['authorization'] }
+      end
+
       before do
         user.save!
 
@@ -155,6 +171,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       context 'when signature in received headers matches locally computed AWS signature' do
         it 'returns the attacher and the hash of the parsed result from Lambda' do
+          user.update_column(:avatar_data, cached_data.to_json)
+
           allow(Shrine::Attacher).to receive(:auth_header_hash).and_call_original
           expect(Shrine::Attacher)
             .to receive(:auth_header_hash).with(headers['Authorization']).and_return(auth_header)
@@ -191,6 +209,49 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           result = Shrine::Attacher.lambda_authorize(headers, body)
 
           expect(result).to be(false)
+        end
+      end
+
+      context 'when the request has a correct AWS signature' do
+        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+
+        context 'when the secret is the signing key of the stored attachment' do
+          it 'returns the attacher and the hash of the parsed result from Lambda' do
+            user.update_column(:avatar_data, cached_data.to_json)
+
+            attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)
+
+            expect(attacher.record).to eql(user)
+            expect(result).to eql(JSON.parse(body))
+          end
+        end
+
+        context 'when the secret is the string "key"' do
+          let(:headers) { signed_headers(body, 'key') }
+
+          it 'returns false for a record that has no attachment' do
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+          end
+
+          it 'returns false for an attachment that has no signing key' do
+            cached_data['metadata'].delete('key')
+            user.update_column(:avatar_data, cached_data.merge('storage' => 'store').to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+          end
+
+          it 'returns false for an attachment that has an empty signing key' do
+            cached_data['metadata']['key'] = ''
+            user.update_column(:avatar_data, cached_data.to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+          end
+
+          it 'returns false for an attachment that has a different signing key' do
+            user.update_column(:avatar_data, cached_data.to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+          end
         end
       end
     end

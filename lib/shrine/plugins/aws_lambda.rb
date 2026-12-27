@@ -76,7 +76,7 @@ class Shrine
         # the signatures mismatch.
         #
         # If the signatures are equal, it returns the attacher and the hash of the parsed result from Lambda, else -
-        # it returns false.
+        # it returns false. It also returns false if the record metadata has no signing key.
         # @param [Hash] headers from the Lambda request
         # @option headers [String] 'User-Agent' The AWS Lambda function user agent
         # @option headers [String] 'Content-Type' 'application/json'
@@ -86,7 +86,8 @@ class Shrine
         # @param [String] body of the Lambda request
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
         #   received headers matches locally computed AWS signature
-        # @return [false] if signature in received headers does't match locally computed AWS signature
+        # @return [false] if signature in received headers does't match locally computed AWS signature, or if the
+        #   attacher's record metadata has no signing key
         def lambda_authorize(headers, body)
           result = JSON.parse(body)
           context = result['context']
@@ -106,12 +107,13 @@ class Shrine
         private
 
         def signature_matched?(attacher, headers, body)
+          signing_key = stored_signing_key(attacher)
+          return false unless signing_key
+
           incoming_auth_header = auth_header_hash(headers['Authorization'])
 
           signer = build_signer(
-            incoming_auth_header['Credential'].split('/'),
-            JSON.parse(attacher.record.__send__(:"#{attacher.attribute}") || '{}').dig('metadata', 'key') || 'key',
-            headers['x-amz-security-token']
+            incoming_auth_header['Credential'].split('/'), signing_key, headers['x-amz-security-token']
           )
           signature = signer.sign_request(http_method: 'PUT',
                                           url:         Shrine.opts[:callback_url],
@@ -120,6 +122,15 @@ class Shrine
           calculated_signature = auth_header_hash(signature.headers['authorization'])['Signature']
 
           incoming_auth_header['Signature'] == calculated_signature
+        end
+
+        # The attacher's record has a signing key only between the Lambda function invocation and the saving of
+        # its result. No other secret can sign the request.
+        # @return [String, nil] the signing key from the attacher's record metadata
+        def stored_signing_key(attacher)
+          key = JSON.parse(attacher.record.__send__(:"#{attacher.attribute}") || '{}').dig('metadata', 'key')
+
+          key if key.is_a?(String) && !key.empty?
         end
 
         def build_signer(headers, secret_access_key, security_token = nil)
