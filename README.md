@@ -586,9 +586,11 @@ Start after the merge of the release pull request, when the `CI` run of the merg
    $ gem build shrine-aws-lambda.gemspec --strict
    ```
 
-   `--strict` needs RubyGems 4 or later (`$ gem --version`). An older RubyGems refuses the development dependencies of
-   the gemspec, which have no upper limit. The `.gitignore` file keeps the built `shrine-aws-lambda-0.3.0.gem` file out
-   of the `git` tree.
+   `--strict` needs RubyGems 4 or later. An older version, such as the one of the Ruby in `.tool-versions`, refuses the
+   development dependencies of the gemspec, which have no upper limit. `$ gem --version` shows your version, and
+   `$ gem update --system` installs the newest one.
+
+   The `.gitignore` file keeps the built `shrine-aws-lambda-0.3.0.gem` file out of the `git` tree.
 
 2. Examine the files of the gem, then push it. The gem must hold six files: `CHANGELOG.md`, `LICENSE`, `README.md`, the
    gemspec and the two files of `lib/`:
