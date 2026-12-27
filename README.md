@@ -372,6 +372,9 @@ lowest supported Shrine version, which `gemfiles/shrine_min.gemfile` pins.
 The `Test upcoming versions` workflow (`.github/workflows/experimental.yml`) runs the specs on the development version
 of Ruby. Its failure shows a possible problem with the next Ruby release. It does not fail the `CI` workflow.
 
+In both workflows, a new push to a pull request stops the run of the commit before it. Each push to `main` gets its own
+run, which a newer run does not stop.
+
 #### Changelog
 
 Each pull request adds its entry to the `CHANGELOG.md` file. Only the pull request of a release has no entry of its own.
