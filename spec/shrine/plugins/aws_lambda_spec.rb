@@ -33,7 +33,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   let(:settings) { Shrine::Plugins::AwsLambda::SETTINGS.dup }
   let(:user) { user_class.new }
   let(:user_class) do
-    user_class = Object.const_set(:User, Class.new(ActiveRecord::Base))
+    user_class = stub_const('User', Class.new(ActiveRecord::Base))
     user_class.table_name = :users
     user_class
   end
@@ -106,10 +106,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       user_class.include shrine.attachment(:avatar)
     end
 
-    after do
-      ActiveRecord::Base.remove_connection
-      Object.__send__(:remove_const, 'User')
-    end
+    after { ActiveRecord::Base.remove_connection }
 
     describe '#lambda_process' do
       context 'when saving user with an attached avatar, the Attacher class method lambda_process is called' do
@@ -178,10 +175,10 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
           result = Shrine::Attacher.lambda_authorize(headers, body)
 
-          expect(result).to be_kind_of(Array)
+          expect(result).to be_a(Array)
           attacher_from_result = result[0]
-          expect(attacher_from_result).to be_kind_of(Shrine::Attacher)
-          expect(attacher_from_result.record).to be_kind_of(User)
+          expect(attacher_from_result).to be_a(Shrine::Attacher)
+          expect(attacher_from_result.record).to be_a(User)
           expect(attacher_from_result.name).to be(:avatar)
           expect(result[1]).to eql(JSON.parse(body))
         end
@@ -207,10 +204,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       user_class.include Class.new(LambdaUploader).attachment(:avatar)
     end
 
-    after do
-      ActiveRecord::Base.remove_connection
-      Object.__send__(:remove_const, 'User')
-    end
+    after { ActiveRecord::Base.remove_connection }
 
     describe '#lambda_process' do
       it 'invokes the lambda function and saves file storage info and metadata into the DB model' do

@@ -21,7 +21,8 @@ class Shrine
                    stub_responses:    :optional,
                    validate_params:   :optional }.freeze
 
-      Error = Class.new(Shrine::Error)
+      class Error < Shrine::Error
+      end
 
       # If promoting was not yet overridden, it is set to automatically trigger
       # Lambda processing defined in `Shrine#lambda_process`.
@@ -36,7 +37,7 @@ class Shrine
 
         return unless logger
 
-        settings.each do |key, _value|
+        settings.each_key do |key|
           logger.info "The :#{key} option is not supported by the Lambda plugin"
         end
       end
@@ -258,7 +259,6 @@ class Shrine
         def lambda_client(access_key_id:     opts[:access_key_id],
                           secret_access_key: opts[:secret_access_key],
                           region:            opts[:region], **args)
-
           Aws::Lambda::Client.new(args.merge!(access_key_id:     access_key_id,
                                               secret_access_key: secret_access_key,
                                               region:            region))

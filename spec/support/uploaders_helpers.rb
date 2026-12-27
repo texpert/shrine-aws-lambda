@@ -21,8 +21,8 @@ module UploadersHelpers
     configure_active_record
   end
 
-  def s3(bucket: nil, **options)
-    Shrine::Storage::S3.new(bucket: bucket, stub_responses: true, **options)
+  def s3(bucket: nil, **)
+    Shrine::Storage::S3.new(bucket: bucket, stub_responses: true, **)
   end
 
   def configure_active_record
@@ -31,6 +31,5 @@ module UploadersHelpers
       t.string :name
       t.text :avatar_data
     end
-    ActiveRecord::Base.raise_in_transactional_callbacks = true if ActiveRecord.version < Gem::Version.new('5.0.0')
   end
 end

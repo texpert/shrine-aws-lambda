@@ -1,7 +1,7 @@
 # This is the default configuration file. Enabling and disabling is configured
 # in separate files. This file adds all other parameters apart from Enabled.
 
-require:
+plugins:
   - rubocop-performance
   - rubocop-rspec
 
@@ -27,7 +27,11 @@ AllCops:
   # default. Change behavior by overriding StyleGuideCopsOnly, or by giving
   # the --only-guide-cops option.
   SuggestExtensions: false
-  TargetRubyVersion: 2.7
+  TargetRubyVersion: 3.3
+
+Gemspec/DevelopmentDependencies:
+  # The development dependencies stay in the gemspec, as in the Shrine gem.
+  EnforcedStyle: gemspec
 
 RSpec/ExampleLength:
   Description: Checks for long examples.
