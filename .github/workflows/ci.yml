@@ -3,6 +3,9 @@
 #
 # `Gemfile.lock` is in the git tree. Thus `bundler-cache: true` installs the same gem versions in each
 # job, and keeps them in a cache.
+#
+# The workflow `Test upcoming versions` (experimental.yml) runs the specs on the development version
+# of Ruby.
 name: CI
 
 on:
@@ -22,16 +25,10 @@ jobs:
   test:
     name: test (Ruby ${{ matrix.ruby }})
     runs-on: ubuntu-latest
-    # `head` is the development version of Ruby. A failure on it does not fail the workflow.
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         ruby: ['3.3', '3.4', '4.0', '4.1']
-        experimental: [false]
-        include:
-          - ruby: head
-            experimental: true
 
     steps:
       - uses: actions/checkout@v7

@@ -1,0 +1,43 @@
+# Runs on: each pull request, and each push to `main`.
+# Checks:  `Test upcoming versions / test (Ruby head)`.
+#
+# `head` is the development version of Ruby. A failure here shows a possible problem with the next
+# Ruby release. This workflow is not a part of `CI`, so such a failure shows on the commit, but it
+# does not fail `CI`.
+name: Test upcoming versions
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the commit before it. A run on `main` always completes.
+concurrency:
+  group: experimental-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: test (Ruby ${{ matrix.ruby }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: [head]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+
+      # The specs stub the AWS clients and use an SQLite database in memory.
+      - name: Run the specs
+        run: bundle exec rspec

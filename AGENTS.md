@@ -30,7 +30,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 - `spec/fixtures/` holds the headers and the body of one callback request.
 - `spec/support/` holds the helpers of the specs: a fake file, a log capture, and the set-up of the stubbed storages and of the database.
 - `.rubocop.yml` holds the lint settings, with the lists of cops in `enabled.yml` and `disabled.yml`.
-- `.github/workflows/ci.yml` is the CI workflow (section "CI").
+- `.github/workflows/` holds the workflows `ci.yml` and `experimental.yml` (section "CI").
 - `.tool-versions` pins the Ruby version. `Gemfile.lock` is a tracked file. It has the `ruby` platform and no `CHECKSUMS` section: keep both after each `bundle` command.
 
 ## Ground rules
@@ -69,7 +69,9 @@ This section lists only the problems that make a check fail on an unchanged `mai
 
 The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull request and on each push to `main`. It has two jobs:
 
-- `test` runs `bundle exec rspec` on Ruby 3.3, 3.4, 4.0, 4.1 and `head`. Each Ruby version has a job of its own, with the name `test (Ruby <version>)`. `head` is the development version of Ruby. A failure on `head` does not fail the workflow, so read the log of that job to know its result.
+- `test` runs `bundle exec rspec` on Ruby 3.3, 3.4, 4.0 and 4.1. Each Ruby version has a job of its own, with the name `test (Ruby <version>)`.
 - `lint` runs `bundle exec rubocop`, without the `-A` flag, on the Ruby of `.tool-versions`.
+
+The workflow `Test upcoming versions` (`.github/workflows/experimental.yml`) runs on the same events. Its job `test (Ruby head)` runs `bundle exec rspec` on `head`, the development version of Ruby. It is not a suite workflow: its failure stops no merge and no release. When it fails, tell the user, and find whether the cause is in the gem, in a dependency or in Ruby.
 
 Each job installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).
