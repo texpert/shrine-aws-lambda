@@ -83,4 +83,4 @@ In `CI` and `Test upcoming versions`, a new push to a pull request stops the run
 
 The workflow `Release` (`.github/workflows/release.yml`) publishes a version of the gem on RubyGems, then makes the tag and the GitHub release (`README.md`, "Publishing a release"). It is not a suite workflow, and only the user starts it: never start it yourself. All its runs share one `concurrency` group, so that only one release runs at a time.
 
-Each job, except `test (Ruby 3.3, lowest Shrine)`, installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).
+Each job of `CI` and `Test upcoming versions`, except `test (Ruby 3.3, lowest Shrine)`, installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).
