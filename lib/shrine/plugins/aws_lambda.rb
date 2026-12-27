@@ -300,7 +300,8 @@ class Shrine
           OpenSSL::HMAC.hexdigest('SHA256', lambda_signing_secret, message)
         end
 
-        # The application can load the plugin into `Shrine` or into one uploader class.
+        # An uploader class gets a copy of the options of `Shrine` when the application defines it. A class from before
+        # the load of the plugin thus has no copy of the secret, and the method then reads the option of `Shrine`.
         def lambda_signing_secret
           shrine_class.opts[:signing_secret] || Shrine.opts[:signing_secret]
         end
