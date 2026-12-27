@@ -284,7 +284,7 @@ Any S3 buckets could be specified, as long as the buckets are defined in the Shr
 
 #### Webhook
 
-An endpoint at the `:callback_url` should be implemented to catch the [AWS Lambda] processing results, authorize, and save them. 
+An endpoint at the `:callback_url` should be implemented to catch the [AWS Lambda] processing results, authorise, and save them. 
 Here is an example of a [Roda] endpoint:
 
 ```ruby
