@@ -36,6 +36,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     user_class
   end
 
+  # Signs the request as the Lambda function does, with the given secret.
+  def signed_headers(body, secret)
+    signer = Aws::Sigv4::Signer.new(service: 'handler', region: 'us-east-1', access_key_id: 'AKIAI2YBN2CKB6DH77ZQ',
+                                    secret_access_key: secret, apply_checksum_header: false)
+    date = '20200307T210133Z'
+    signature = signer.sign_request(http_method: 'PUT', url: Shrine.opts[:callback_url],
+                                    headers: { 'X-Amz-Date' => date }, body: body)
+
+    { 'X-Amz-Date' => date, 'Authorization' => signature.headers['authorization'] }
+  end
+
   describe '#configure' do
     context 'when a known option is passed' do
       before { shrine.plugin :aws_lambda, settings }
@@ -150,17 +161,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       let(:cached_data) do
         { 'id' => 'd46bd213658257d4913247d62d74760f.png', 'storage' => 'cache',
           'metadata' => { 'filename' => 'aurel.png', 'key' => 'big_secret' } }
-      end
-
-      # Signs the request as the Lambda function does, with the given secret.
-      def signed_headers(body, secret)
-        signer = Aws::Sigv4::Signer.new(service: 'handler', region: 'us-east-1', access_key_id: 'AKIAI2YBN2CKB6DH77ZQ',
-                                        secret_access_key: secret, apply_checksum_header: false)
-        date = '20200307T210133Z'
-        signature = signer.sign_request(http_method: 'PUT', url: Shrine.opts[:callback_url],
-                                        headers: { 'X-Amz-Date' => date }, body: body)
-
-        { 'X-Amz-Date' => date, 'Authorization' => signature.headers['authorization'] }
       end
 
       before do
@@ -288,6 +288,35 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           end
         end
       end
+    end
+  end
+
+  describe 'a record with a json column' do
+    let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+    let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }
+    let(:body) { { context: { record: ['User', user.id], name: 'avatar' }, original: original }.to_json }
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.table_name = :json_users
+      user_class.include shrine.attachment(:avatar)
+      user.save!
+      user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: { key: 'big_secret' } })
+    end
+
+    after { ActiveRecord::Base.remove_connection }
+
+    it 'authorizes the callback request and stores the result as a hash' do
+      attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)
+      attacher.lambda_save(result)
+
+      saved_user = User.find(user.id)
+      expect(saved_user.avatar_data).to eql('id' => 'original.png', 'storage' => 'store', 'metadata' => {})
+      expect(saved_user.avatar.id).to eql('original.png')
+    end
+
+    it 'refuses a callback request with a different signing key' do
+      expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'other'), body)).to be(false)
     end
   end
 

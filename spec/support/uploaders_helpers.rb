@@ -31,5 +31,6 @@ module UploadersHelpers
       t.string :name
       t.text :avatar_data
     end
+    ActiveRecord::Base.connection.create_table(:json_users) { |t| t.json :avatar_data }
   end
 end

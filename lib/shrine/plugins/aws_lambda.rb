@@ -129,7 +129,8 @@ class Shrine
         # its result. No other secret can sign the request.
         # @return [String, nil] the signing key from the attacher's record metadata
         def stored_signing_key(attacher)
-          key = JSON.parse(attacher.record.__send__(:"#{attacher.attribute}") || '{}').dig('metadata', 'key')
+          file = attacher.file
+          key = file.metadata['key'] if file.is_a?(Shrine::UploadedFile)
 
           key if key.is_a?(String) && !key.empty?
         end
@@ -195,13 +196,14 @@ class Shrine
         # processed file versions data hashes, or a single file data hash, if there were no versions and the original
         # attached file was just moved to the target storage bucket.
         #
-        # Deletes the signing key, if it is present in the original file's metadata, converts the file data to a JSON
-        # string, and writes this string into the `attribute` of the Shrine attacher's record.
+        # Deletes the signing key, if it is present in the original file's metadata, converts the file data to the
+        # format of the column (a JSON string, or a hash for a `json` or `jsonb` column), and writes it into the
+        # `attribute` of the Shrine attacher's record.
         #
         # Chooses the `save_method` either for the ActiveRecord or for Sequel, and saves the record.
         # @param [Hash] result
         def lambda_save(result)
-          record.__send__(:"#{attribute}=", lambda_file_data(result).to_json)
+          record.__send__(:"#{attribute}=", serialize_column(lambda_file_data(result)))
           save_method = case record
                         when ActiveRecord::Base
                           :save
