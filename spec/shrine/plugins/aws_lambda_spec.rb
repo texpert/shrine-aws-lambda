@@ -539,6 +539,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(user.avatar.metadata).to eql(metadata)
       end
 
+      context 'when a callback of the model stops the save' do
+        it 'returns false and keeps the cached file in the attacher' do
+          user.update_column(:avatar_data, original.merge('storage' => 'cache').to_json)
+          user_class.before_save { throw :abort }
+          attacher = User.find(user.id).avatar_attacher
+
+          expect(attacher.lambda_save('context' => context, 'original' => original)).to be(false)
+          expect(attacher.file.storage_key).to be(:cache)
+        end
+      end
+
       context 'when the user replaces the attachment before the save' do
         it 'returns false and keeps the new attachment' do
           user.update_column(:avatar_data, original.merge('storage' => 'cache').to_json)

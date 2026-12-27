@@ -206,15 +206,16 @@ class Shrine
         # format of the column (a JSON string, or a hash for a `json` or `jsonb` column), and writes it into the
         # `attribute` of the Shrine attacher's record.
         #
-        # Saves the record without validation, through the `activerecord` or the `sequel` plugin of Shrine. Then loads
-        # the attachment again, so that the attacher and the record return the stored file.
+        # Saves the record without validation, through the `activerecord` or the `sequel` plugin of Shrine. After a
+        # successful save, loads the attachment again, so that the attacher and the record return the stored file.
         # @param [Hash] result
-        # @return [Object] a truthy value after the save, or false if the attachment in the database changed after the
-        #   attacher loaded it. The result then belongs to the old file, so the method does not store it.
+        # @return [Object] a truthy value after a successful save, else false or nil. The method returns false if the
+        #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
+        #   the method does not store it.
         def lambda_save(result)
           column_value = serialize_column(lambda_file_data(result))
           saved = atomic_persist { record.__send__(:"#{attribute}=", column_value) }
-          reload
+          reload if saved
           saved
         rescue Shrine::AttachmentChanged
           false
