@@ -362,6 +362,9 @@ unless Rails.env.test?
 end
 ```
 
+The block sends `record.id`, the primary key of an Active Record model. For a Sequel model, send `record.pk`, because
+its primary key can have another name.
+
 Then the job file should be implemented:
 
 ```ruby
