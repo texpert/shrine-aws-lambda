@@ -377,7 +377,8 @@ section at the top of the file, under one of the headings
 ```
 
 After a release, the file has no `Unreleased` section. The next pull request with an entry adds the section again, with
-the version of the last release in the `Full Changelog` link.
+the version of the last release in the `Full Changelog` link. If a pull request was open during the release, move its
+entry into the new `Unreleased` section before the merge. If not, the entry stays in the section of the released version.
 
 Dependabot cannot write an entry. The pull request of a release thus adds the entries of the Dependabot pull requests, as
 the next section describes.
