@@ -361,7 +361,7 @@ The specs need no AWS account. They use stubbed AWS responses and an SQLite data
 
 #### Changelog
 
-A pull request that changes the behaviour or the requirements of the gem also adds its entry to the `CHANGELOG.md` file.
+Each pull request adds its entry to the `CHANGELOG.md` file. Only the pull request of a release has no entry of its own.
 The author of the pull request writes the entry, whether a person or an AI agent. The entry goes into the `Unreleased`
 section at the top of the file, under one of the headings
 `**Breaking changes:**`, `**Implemented enhancements:**`, `**Fixed bugs:**` or `**Merged pull requests:**`:
@@ -376,8 +376,8 @@ section at the top of the file, under one of the headings
 - A short description of the change [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
 ```
 
-After a release, the file has no `Unreleased` section. The next pull request with an entry adds the section again, with
-the version of the last release in the `Full Changelog` link.
+After a release, the file has no `Unreleased` section. The next pull request adds the section again, with the version of
+the last release in the `Full Changelog` link.
 
 #### Preparing a release
 
