@@ -390,7 +390,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
     after { ActiveRecord::Base.remove_connection }
 
-    it 'authorizes the callback request and stores the result as a hash' do
+    it 'authorises the callback request and stores the result as a hash' do
       attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key), body)
       attacher.lambda_save(result)
 
@@ -444,7 +444,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
     after { database.disconnect }
 
-    it 'authorizes the callback request and stores the result in the record of the request' do
+    it 'authorises the callback request and stores the result in the record of the request' do
       attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(user_class[2])), body)
 
       expect(attacher.lambda_save(result)).to be_truthy
