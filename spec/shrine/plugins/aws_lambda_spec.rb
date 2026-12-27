@@ -212,6 +212,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      context 'when the Authorization header is missing or malformed' do
+        before { user.update_column(:avatar_data, cached_data.to_json) }
+
+        [nil, '', 'Bearer token', 'AWS4-HMAC-SHA256 Credential=AKIAI2YBN2CKB6DH77ZQ, Signature=693c6c62',
+         'AWS4-HMAC-SHA256 Credential=AKIAI2YBN2CKB6DH77ZQ//us-east-1/handler/aws4_request'].each do |header|
+          it "returns false for #{header.inspect}" do
+            expect(Shrine::Attacher.lambda_authorize({ 'Authorization' => header }, body)).to be(false)
+          end
+        end
+      end
+
       context 'when the request has a correct AWS signature' do
         let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
 

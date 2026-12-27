@@ -111,10 +111,10 @@ class Shrine
           return false unless signing_key
 
           incoming_auth_header = auth_header_hash(headers['Authorization'])
+          credential = incoming_auth_header['Credential'].to_s.split('/')
+          return false unless credential.size == 5 && credential.none?(&:empty?)
 
-          signer = build_signer(
-            incoming_auth_header['Credential'].split('/'), signing_key, headers['x-amz-security-token']
-          )
+          signer = build_signer(credential, signing_key, headers['x-amz-security-token'])
           signature = signer.sign_request(http_method: 'PUT',
                                           url:         Shrine.opts[:callback_url],
                                           headers:     { 'X-Amz-Date' => headers['X-Amz-Date'] },
@@ -145,12 +145,10 @@ class Shrine
           )
         end
 
-        # @param [String] header is the `Authorization` header string
-        # @return [Hash] the `Authorization` header string transformed into a Hash
+        # @param [String, nil] header is the `Authorization` header string
+        # @return [Hash] the `Authorization` header string transformed into a Hash, without its incomplete parts
         def auth_header_hash(header)
-          auth_header = header.split(/ |, |=/)
-          auth_header.shift
-          Hash[*auth_header]
+          header.to_s.split(/ |, |=/).drop(1).each_slice(2).select { |pair| pair.size == 2 }.to_h
         end
       end
 
