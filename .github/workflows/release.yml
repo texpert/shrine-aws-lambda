@@ -66,7 +66,8 @@ jobs:
           ruby-version: .tool-versions
           rubygems: 4.0.23
 
-      # Each check that can stop the release runs here, before the gem is built.
+      # This step checks the version, the branch, the tags and RubyGems. The steps after it check the
+      # `CI` run, the release notes and the content of the built gem.
       - name: Verify that the version can be released
         id: verify
         env:
