@@ -43,14 +43,22 @@ A change of the payload or of the result must agree with the function. Read `ind
 
 ## Checks before a commit
 
-Run the checks in this order before each commit that touches a code file. A code file is any file except a Markdown file. A commit that changes only Markdown files needs no check, although `README.md` asks for the checks before each commit.
+Run the checks in this order before each commit that touches a code file. A code file is any file except a Markdown file.
+
+`README.md` asks for both checks before each commit, but some commits need fewer checks:
+
+- A commit that changes only Markdown files needs no check.
+- A commit that changes only code comments needs the lint alone. A magic comment, such as `# frozen_string_literal: true`, is code.
+- A commit that changes only spec descriptions, the strings of `describe`, `context` and `it`, needs the lint alone.
+
+The last two rules also apply to a commit that changes both comments and spec descriptions, with or without Markdown files.
 
 | Check | Command |
 |---|---|
 | lint | `bundle exec rubocop -A`, on the whole repository, before the specs |
 | specs | `bundle exec rspec`, on the whole suite |
 
-The gem has no `bin/` folder, so each command starts with `bundle exec`. The suite has one spec file and runs in a few seconds, so always run all of it. The gem has no other check.
+The gem has no `bin/` folder, so each command starts with `bundle exec`. The suite has one spec file and runs in a few seconds, so each spec run takes all of it. The gem has no other check.
 
 ## Known problems
 
