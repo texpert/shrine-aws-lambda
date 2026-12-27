@@ -120,7 +120,7 @@ GEM
     io-stream (0.15.0)
       openssl (>= 3.3)
     jmespath (1.7.0)
-    json (2.21.2)
+    json (3.3.2)
     language_server-protocol (3.17.0.6)
     lint_roller (1.1.0)
     logger (1.7.0)
@@ -248,7 +248,7 @@ DEPENDENCIES
   bundler-audit
   dotenv
   github_changelog_generator
-  json (< 3.0.0)
+  json (< 4.0.0)
   rake
   rspec
   rubocop

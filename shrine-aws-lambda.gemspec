@@ -34,7 +34,7 @@ Gem::Specification.new do |gem|
   gem.add_development_dependency 'bundler-audit'
   gem.add_development_dependency 'dotenv'
   gem.add_development_dependency 'github_changelog_generator'
-  gem.add_development_dependency 'json', '< 3.0.0'
+  gem.add_development_dependency 'json', '< 4.0.0'
   gem.add_development_dependency 'rake'
   gem.add_development_dependency 'rspec'
   gem.add_development_dependency 'rubocop'
