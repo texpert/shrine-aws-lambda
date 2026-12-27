@@ -376,8 +376,11 @@ section at the top of the file, under one of the headings
 - A short description of the change [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
 ```
 
-After a release, the file has no `Unreleased` section. The next pull request adds the section again, with the version of
-the last release in the `Full Changelog` link.
+After a release, the file has no `Unreleased` section. The next pull request with an entry adds the section again, with
+the version of the last release in the `Full Changelog` link.
+
+Dependabot cannot write an entry. The pull request of a release thus adds the entries of the Dependabot pull requests, as
+the next section describes.
 
 #### Preparing a release
 
@@ -394,12 +397,26 @@ Write the new version number into the `lib/shrine/plugins/aws_lambda/version.rb`
 which writes the new version into the `Gemfile.lock` file.
 
 In the `CHANGELOG.md` file, change the heading and the link of the `Unreleased` section into those of the new version,
-with the date of the release:
+with the date of the release. If the file has no `Unreleased` section, add the section of the new version:
 
 ```markdown
 ## [v0.1.1](https://github.com/texpert/shrine-aws-lambda/tree/v0.1.1) (2022-07-03)
 
 [Full Changelog](https://github.com/texpert/shrine-aws-lambda/compare/v0.1.0...v0.1.1)
+```
+
+Then list the Dependabot pull requests that were merged since the last release. Give the date of that release to the
+command:
+
+```bash
+$ gh pr list --repo texpert/shrine-aws-lambda --state merged --author app/dependabot --search 'merged:>=2022-06-01' --limit 100
+```
+
+Add an entry for each of them to the section of the new version, under the `**Merged pull requests:**` heading. Omit a
+pull request that already has an entry under the last release:
+
+```markdown
+- Bump rubocop from 1.92.0 to 1.93.0 [\#8](https://github.com/texpert/shrine-aws-lambda/pull/8) ([dependabot[bot]](https://github.com/apps/dependabot))
 ```
 
 The `github_changelog_generator` is only a fallback, for a release whose entries are missing from the `CHANGELOG.md`

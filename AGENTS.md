@@ -39,7 +39,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 - **Specs.** A code change ships with specs. A refactor that keeps the behaviour, and a change of docs or config only, need no spec. Say so when a spec is not feasible.
 - **Approval.** Make no commit and no push before the user approves it. Also wait for approval before you publish the gem on RubyGems or a release on GitHub. A published gem version cannot be replaced.
 - **Prose.** A reader must understand all prose easily. Write short sentences in the active voice, in British English, with plain words. This applies to code comments, commit messages, PR titles and descriptions, spec descriptions and Markdown files.
-- **Changelog.** Each PR adds its entry to the `Unreleased` section of `CHANGELOG.md`, also when it changes no code. Only the PR of a release has no entry of its own. You write the entry in the PR (`README.md`, "Changelog"). `github_changelog_generator` is only a fallback. It writes the whole file again from the merged PRs, so it replaces the entries that the PRs added.
+- **Changelog.** Each PR adds its entry to the `Unreleased` section of `CHANGELOG.md`, also when it changes no code. You write the entry in the PR (`README.md`, "Changelog"). Only the PR of a release has no entry of its own: it adds the entries of the Dependabot PRs (`README.md`, "Preparing a release"). `github_changelog_generator` is only a fallback. It writes the whole file again from the merged PRs, so it replaces the entries that the PRs added.
 
 ## Checks before a commit
 
