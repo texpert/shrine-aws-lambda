@@ -48,7 +48,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       it 'set the backgrounding_promote option to uploader' do
         expect(shrine.opts[:backgrounding_promote].inspect)
-          .to include('shrine-aws-lambda/lib/shrine/plugins/aws_lambda.rb:')
+          .to include('lib/shrine/plugins/aws_lambda.rb:')
       end
     end
 
