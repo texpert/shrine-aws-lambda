@@ -64,7 +64,7 @@ class Shrine
         # processing method. Intended to be used in a background job.
         def lambda_process(attacher_class, record_class, record_id, name, file_data)
           attacher_class = Object.const_get(attacher_class)
-          record         = find_record(record_class, record_id)
+          record         = find_record(Object.const_get(record_class), record_id)
 
           attacher = attacher_class.retrieve(model: record, name: name, file: file_data)
           attacher.lambda_process
@@ -89,17 +89,17 @@ class Shrine
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
         #   received headers matches locally computed AWS signature
         # @return [false] if signature in received headers doesn't match locally computed AWS signature, or if the
-        #   record holds no file, or if the body does not have the format of a Lambda result
+        #   record holds no file, or if the body does not have the format of a Lambda result, or if its context names
+        #   no model with this attachment
         # @raise the error of the model if the record does not exist, for example because the user deleted it
         def lambda_authorize(headers, body)
           result = parse_result(body)
           return false unless result
 
           context  = result['context']
-          record   = find_record(*context['record'])
-          attacher = record.__send__(:"#{context['name']}_attacher")
+          attacher = context_attacher(context)
 
-          return false unless signature_matched?(attacher, headers, body, callback_url(context))
+          return false unless attacher && signature_matched?(attacher, headers, body, callback_url(context))
 
           [attacher, result]
         end
@@ -130,9 +130,34 @@ class Shrine
           false
         end
 
+        # The request is not authorised yet, so the context can name any class and any id. Shrine gives the attacher
+        # method also to each model class that has the attachment. The plugin reads the database only for such a class.
+        # @return [Shrine::Attacher, nil] the attacher that the context names, or nil if no model has this attachment
+        # @raise the error of the model if the record does not exist
+        def context_attacher(context)
+          class_name, id = context['record']
+          attacher_name  = :"#{context['name']}_attacher"
+          record_class   = Object.const_get(class_name) if constant?(class_name)
+          return unless record_class.respond_to?(attacher_name) && primary_key?(record_class, id)
+
+          find_record(record_class, id).__send__(attacher_name)
+        end
+
+        def constant?(name)
+          name.match?(/\A[A-Z]\w*(::[A-Z]\w*)*\z/) && Object.const_defined?(name)
+        end
+
+        # An id array is the key of one record only for a model with a composite primary key. For any other model, the
+        # finder reads each record of the array.
+        def primary_key?(record_class, id)
+          key = record_class.primary_key if record_class.respond_to?(:primary_key)
+          return false if id.is_a?(Hash) || id.is_a?(Array) != key.is_a?(Array)
+
+          !id.is_a?(Array) || (id.size == key.size && id.none? { |part| part.is_a?(Array) || part.is_a?(Hash) })
+        end
+
         # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
-        def find_record(class_name, id)
-          record_class = Object.const_get(class_name)
+        def find_record(record_class, id)
           record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
         end
 

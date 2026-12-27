@@ -250,6 +250,20 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      context 'when the context names no record with this attachment' do
+        ['{"context":{"name":"avatar","record":["Nope",1]}}', '{"context":{"name":"avatar","record":["nope",1]}}',
+         '{"context":{"name":"avatar","record":["String",1]}}',
+         '{"context":{"name":"avatar","record":["ActiveRecord::Base",1]}}',
+         '{"context":{"name":"logo","record":["User",1]}}', '{"context":{"name":"avatar","record":["User",[1]]}}',
+         '{"context":{"name":"avatar","record":["User",{"id":1}]}}'].each do |unknown_body|
+          it "returns false for #{unknown_body.inspect}" do
+            user.update_column(:avatar_data, cached_data.to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, unknown_body)).to be(false)
+          end
+        end
+      end
+
       context 'when the record does not exist' do
         it 'raises the error of the model' do
           body = { context: { record: ['User', 0], name: 'avatar' }, original: {} }.to_json
@@ -451,6 +465,48 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       expect(payload.dig('context', 'record')).to eql(['SequelUser', 2])
       expect(payload.dig('attachment', 'metadata', 'key')).to eql(signing_key(user_class[2]))
       expect(user_class[2].avatar.metadata).not_to have_key('key')
+    end
+  end
+
+  describe 'a Sequel record with a composite primary key' do
+    let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+    let(:uploader) { stub_const('SequelUploader', Class.new(Shrine) { plugin :sequel }) }
+    let(:database) { Sequel.sqlite }
+    let(:user_class) do
+      database.create_table(:users) do
+        Integer :tenant
+        Integer :number
+        String :avatar_data, text: true
+        primary_key %i[tenant number]
+      end
+      stub_const('SequelUser', Class.new(Sequel::Model(database[:users])))
+    end
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.include uploader::Attachment(:avatar)
+      database[:users].insert(tenant: 1, number: 2, avatar_data: '{"id":"cached.png","storage":"cache","metadata":{}}')
+    end
+
+    after do
+      database.disconnect
+      ActiveRecord::Base.remove_connection
+    end
+
+    it 'authorises a callback request whose id array is the primary key of the record' do
+      body = { context: { record: ['SequelUser', [1, 2]], name: 'avatar' }, original: {} }.to_json
+      attacher, = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(user_class[1, 2])), body)
+
+      expect(attacher.record.pk).to eql([1, 2])
+    end
+
+    [[1], [[1, 2]], [1, 2, 3], 1].each do |id|
+      it "returns false for the id #{id.inspect}" do
+        body = { context: { record: ['SequelUser', id], name: 'avatar' }, original: {} }.to_json
+        headers = signed_headers(body, signing_key(user_class[1, 2]))
+
+        expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+      end
     end
   end
 
