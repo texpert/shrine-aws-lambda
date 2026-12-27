@@ -32,7 +32,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 - `.rubocop.yml` holds the lint settings, with the lists of cops in `enabled.yml` and `disabled.yml`.
 - `bin/` holds the binstubs of the checks: `rubocop`, `rspec` and `bundle-audit`. Bundler generated them (`bundle binstubs`), and the lint does not read them. For the audit, Bundler also writes `bin/bundler-audit`, which starts the same program: do not add it.
 - `gemfiles/shrine_min.gemfile` pins the lowest Shrine version that the gemspec allows. One job of CI uses it (section "CI"). Its lockfile is not in the git tree.
-- `.github/workflows/` holds the workflows `ci.yml` and `experimental.yml` (section "CI").
+- `.github/workflows/` holds the workflows `ci.yml`, `experimental.yml` and `release.yml` (section "CI").
 - `.tool-versions` pins the Ruby version. `Gemfile.lock` is a tracked file. It has the `ruby` platform and no `CHECKSUMS` section: keep both after each `bundle` command.
 
 ## Ground rules
@@ -79,6 +79,8 @@ The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull
 
 The workflow `Test upcoming versions` (`.github/workflows/experimental.yml`) runs on the same events. Its job `test (Ruby head)` runs `bin/rspec` on `head`, the development version of Ruby. It is not a suite workflow: its failure stops no merge and no release. When it fails, tell the user, and find whether the cause is in the gem, in a dependency or in Ruby.
 
-In both workflows, a new push to a pull request stops the run of the commit before it. A newer run never stops a run on `main`, so each push to `main` gets its own result. The `concurrency` setting of each workflow gives each run on `main` a group of its own. Keep that setting: in a shared group, GitHub cancels a run that waits when a newer run enters the group.
+In `CI` and `Test upcoming versions`, a new push to a pull request stops the run of the commit before it. A newer run never stops a run on `main`, so each push to `main` gets its own result. The `concurrency` setting of these two workflows gives each run on `main` a group of its own. Keep that setting: in a shared group, GitHub cancels a run that waits when a newer run enters the group.
 
-Each job, except `test (Ruby 3.3, lowest Shrine)`, installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).
+The workflow `Release` (`.github/workflows/release.yml`) publishes a version of the gem on RubyGems, then makes the tag and the GitHub release (`README.md`, "Publishing a release"). It is not a suite workflow, and only the user starts it: never start it yourself. All its runs share one `concurrency` group, so that only one release runs at a time.
+
+Each job of `CI` and `Test upcoming versions`, except `test (Ruby 3.3, lowest Shrine)`, installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).

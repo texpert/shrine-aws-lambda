@@ -20,7 +20,7 @@ Gem::Specification.new do |gem|
   gem.require_path = 'lib'
 
   gem.metadata = { 'bug_tracker_uri'       => 'https://github.com/texpert/shrine-aws-lambda/issues',
-                   'changelog_uri'         => 'https://github.com/texpert/shrine-aws-lambda/CHANGELOG.md',
+                   'changelog_uri'         => 'https://github.com/texpert/shrine-aws-lambda/blob/main/CHANGELOG.md',
                    'source_code_uri'       => 'https://github.com/texpert/shrine-aws-lambda',
                    'rubygems_mfa_required' => 'true' }
 
