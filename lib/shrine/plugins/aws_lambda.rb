@@ -177,7 +177,7 @@ class Shrine
         # `invocation_type`: 'Event' in the `invoke` call). The results will be sent by Lambda by HTTP requests to
         # the specified `callbackUrl`.
         def lambda_process
-          cached_file = uploaded_file(file)
+          cached_file = copy_of_cached_file
           assembly = lambda_default_values
           assembly.merge!(store.lambda_process_versions(cached_file, context))
           function = assembly.delete(:function)
@@ -223,6 +223,14 @@ class Shrine
 
           # The metadata hash can belong to the caller, so it stays as it is.
           uploaded_file(file.data.merge('metadata' => file.metadata.reject { |name, _| name.to_s == 'key' }))
+        end
+
+        # In a `json` or `jsonb` column, the metadata hash of the file is a part of the value that the record holds.
+        # Sequel does not save the column when only the content of that value changes, so the signing key goes into a
+        # copy of the hash.
+        def copy_of_cached_file
+          cached_file = uploaded_file(file)
+          uploaded_file(cached_file.data.merge('metadata' => cached_file.metadata.dup))
         end
 
         # The Lambda function sends the single file data hash in the `original` attribute of the result. Only this

@@ -377,6 +377,50 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
+  describe 'a Sequel record with a jsonb column' do
+    let(:cached_data) { { 'id' => 'cached.png', 'storage' => 'cache', 'metadata' => { 'filename' => 'aurel.png' } } }
+    let(:client) { Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } }) }
+    # The mock runs no SQL. It records each statement and returns the row of the `fetch` option.
+    let(:database) do
+      Sequel.mock(host: 'postgres', numrows: 1).tap do |database|
+        database.extension(:pg_json)
+        database.columns = %i[id avatar_data]
+        database.fetch = { id: 2, avatar_data: Sequel.pg_jsonb(cached_data) }
+      end
+    end
+    let(:uploader) do
+      stub_const('SequelUploader', Class.new(Shrine) do
+        plugin :sequel
+
+        def lambda_process_versions(_io, _context) = { function: 'Resize' }
+      end)
+    end
+    let(:user_class) do
+      stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) do
+        def self.db_schema = { id: { type: :integer }, avatar_data: { type: :jsonb } }
+      end)
+    end
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.include uploader::Attachment(:avatar)
+      allow_any_instance_of(SequelUploader::Attacher).to receive_messages(function_available?: true,
+                                                                          get_upload_options:  nil,
+                                                                          lambda_client:       client)
+    end
+
+    after { ActiveRecord::Base.remove_connection }
+
+    it 'saves the signing key that the function receives' do
+      Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                      { 'id' => 'cached.png', 'storage' => 'cache' })
+
+      sent_key = JSON.parse(client.api_requests.last[:params][:payload]).dig('attachment', 'metadata', 'key')
+      expect(sent_key).to be_a(String)
+      expect(database.sqls.grep(/\AUPDATE/)).to contain_exactly(include(sent_key))
+    end
+  end
+
   describe 'Attacher instance methods' do
     before do
       configure_uploader_class(LambdaUploader)
