@@ -24,22 +24,20 @@ Gem::Specification.new do |gem|
                    'source_code_uri'       => 'https://github.com/texpert/shrine-aws-lambda',
                    'rubygems_mfa_required' => 'true' }
 
-  gem.required_ruby_version = '>= 2.7'
+  gem.required_ruby_version = '>= 3.3'
 
   gem.add_dependency 'aws-sdk-lambda', '~> 1.0'
   gem.add_dependency 'aws-sdk-s3', '~> 1.2'
-  gem.add_dependency 'shrine', '~> 3.4'
+  gem.add_dependency 'shrine', '~> 3.11'
 
-  gem.add_development_dependency 'activerecord', '>= 4.2.0'
+  gem.add_development_dependency 'activerecord', '>= 8.0'
   gem.add_development_dependency 'dotenv'
   gem.add_development_dependency 'github_changelog_generator'
+  gem.add_development_dependency 'json', '< 3.0.0'
   gem.add_development_dependency 'rake'
   gem.add_development_dependency 'rspec'
   gem.add_development_dependency 'rubocop'
   gem.add_development_dependency 'rubocop-performance'
   gem.add_development_dependency 'rubocop-rspec'
   gem.add_development_dependency 'sqlite3' unless RUBY_ENGINE == 'jruby'
-
-  gem.post_install_message = <<~POSTINSTALL
-  POSTINSTALL
 end
