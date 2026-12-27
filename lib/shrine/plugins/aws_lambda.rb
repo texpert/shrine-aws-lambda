@@ -137,14 +137,16 @@ class Shrine
         end
 
         # The request is not authorised yet, so the context can name any class and any id. Shrine gives the attacher
-        # method also to each model class that has the attachment. The plugin reads the database only for such a class.
+        # method also to each class that includes the attachment, and a model also has a finder. The plugin reads the
+        # database only for a class that has both.
         # @return [Shrine::Attacher, nil] the attacher that the context names, or nil if no model has this attachment
         # @raise the error of the model if the record does not exist
         def context_attacher(context)
           class_name, id = context['record']
           attacher_name  = :"#{context['name']}_attacher"
           record_class   = Object.const_get(class_name) if constant?(class_name)
-          return unless record_class.respond_to?(attacher_name) && primary_key?(record_class, id)
+          return unless record_class.respond_to?(attacher_name) && finder?(record_class)
+          return unless primary_key?(record_class, id)
 
           find_record(record_class, id).__send__(attacher_name)
         end
@@ -169,6 +171,11 @@ class Shrine
         # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
         def find_record(record_class, id)
           record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
+        end
+
+        # A class that includes the attachment and is no model does not have the finder that `find_record` calls.
+        def finder?(record_class)
+          record_class.respond_to?(:with_pk!) || record_class.respond_to?(:find)
         end
 
         # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds

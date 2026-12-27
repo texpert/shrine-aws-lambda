@@ -275,6 +275,13 @@ RSpec.describe Shrine::Plugins::AwsLambda do
             expect(Shrine::Attacher.lambda_authorize(headers, unknown_body)).to be(false)
           end
         end
+
+        it 'returns false for a class that includes the attachment and has no finder' do
+          stub_const('Entity', Struct.new(:avatar_data)).include shrine.attachment(:avatar)
+          body = '{"context":{"name":"avatar","record":["Entity",1]}}'
+
+          expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+        end
       end
 
       context 'when the record does not exist' do
