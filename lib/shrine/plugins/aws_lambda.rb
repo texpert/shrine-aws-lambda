@@ -30,7 +30,9 @@ class Shrine
       # Lambda processing defined in `Shrine#lambda_process`.
       def self.configure(uploader, settings = {})
         SETTINGS.each do |key, value|
-          raise Error, "The :#{key} option is required for Lambda plugin" if value == :required && settings[key].nil?
+          # An empty `signing_secret` gives a signing key that a visitor can compute.
+          missing = value == :required && settings[key].to_s.empty?
+          raise Error, "The :#{key} option is required for Lambda plugin" if missing
 
           uploader.opts[key] = settings.delete(key) if settings[key]
         end

@@ -75,9 +75,9 @@ and will store the list into the `Shrine.opts[:lambda_function_list]` for furthe
 ```
 
 The `:signing_secret` parameter is a long random value that only the application knows. The plugin derives from it the
-key that the Lambda function signs its request with, so the record does not hold this key. The job that calls
-`lambda_process` and the endpoint that receives the request must use the same value. When the value changes, the
-application refuses the result of each function that already runs.
+key that the Lambda function signs its request with, so the record does not hold this key. The plugin raises an error
+when the value is empty. The job that calls `lambda_process` and the endpoint that receives the request must use the
+same value. When the value changes, the application refuses the result of each function that already runs.
 
 A [Rails] application can derive the value from its `secret_key_base`:
 
