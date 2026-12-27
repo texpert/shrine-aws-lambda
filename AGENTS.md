@@ -79,8 +79,8 @@ The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull
 
 The workflow `Test upcoming versions` (`.github/workflows/experimental.yml`) runs on the same events. Its job `test (Ruby head)` runs `bin/rspec` on `head`, the development version of Ruby. It is not a suite workflow: its failure stops no merge and no release. When it fails, tell the user, and find whether the cause is in the gem, in a dependency or in Ruby.
 
-The workflow `Release` (`.github/workflows/release.yml`) publishes a version of the gem on RubyGems, then makes the tag and the GitHub release (`README.md`, "Publishing a release"). It is not a suite workflow, and only the user starts it: never start it yourself.
+In `CI` and `Test upcoming versions`, a new push to a pull request stops the run of the commit before it. A newer run never stops a run on `main`, so each push to `main` gets its own result. The `concurrency` setting of these two workflows gives each run on `main` a group of its own. Keep that setting: in a shared group, GitHub cancels a run that waits when a newer run enters the group.
 
-In both workflows, a new push to a pull request stops the run of the commit before it. A newer run never stops a run on `main`, so each push to `main` gets its own result. The `concurrency` setting of each workflow gives each run on `main` a group of its own. Keep that setting: in a shared group, GitHub cancels a run that waits when a newer run enters the group.
+The workflow `Release` (`.github/workflows/release.yml`) publishes a version of the gem on RubyGems, then makes the tag and the GitHub release (`README.md`, "Publishing a release"). It is not a suite workflow, and only the user starts it: never start it yourself. All its runs share one `concurrency` group, so that only one release runs at a time.
 
 Each job, except `test (Ruby 3.3, lowest Shrine)`, installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).
