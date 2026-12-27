@@ -11,7 +11,7 @@
 **Fixed bugs:**
 
 - Refuse a Lambda callback request when the attachment has no signing key [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
-- Remove a signing key from the cached file data that the application receives, so that a visitor cannot sign a callback request [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Remove a signing key from the cached file data that the application receives, so that a visitor cannot sign a callback request. The metadata field `key` is thus reserved: an application that stores its own value there must use another name [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Refuse a Lambda callback request with no `Authorization` header or a malformed one, where `lambda_authorize` raised an error [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Store only the file data of the original file when the Lambda result has no versions [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Store the other versions when the Lambda function could not make one of them [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))

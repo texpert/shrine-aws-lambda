@@ -70,7 +70,7 @@ class Shrine
           attacher
         end
 
-        # Parses the payload of the Lambda request to the `callbackUrl` and loads the Shrine Attacher from the
+        # Parses the payload of the Lambda request to the callback URL and loads the Shrine Attacher from the
         # received context.
         # Fetches the signing key from the attacher's record metadata and uses it for calculating the signature of the
         # received from Lambda request. Then it compares the calculated and received signatures.
@@ -81,7 +81,7 @@ class Shrine
         # @option headers [String] 'User-Agent' The AWS Lambda function user agent
         # @option headers [String] 'Content-Type' 'application/json'
         # @option headers [String] 'Host'
-        # @option headers [String] 'X-Amz-Date' The AWS Lambda function user agent
+        # @option headers [String] 'X-Amz-Date' The date and time of the signature
         # @option headers [String] 'Authorization' The AWS authorization string
         # @param [String] body of the Lambda request
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
@@ -189,21 +189,21 @@ class Shrine
       end
 
       module AttacherMethods
-        # Triggers AWS Lambda processing defined by the user in the uploader's `Shrine#lambda_process`,
+        # Triggers AWS Lambda processing defined by the user in the uploader's `lambda_process_versions` method,
         # first checking if the specified Lambda function is available (raising an error if not).
         #
         # Generates a random key, stores the key into the cached file metadata, and passes the key to the Lambda
         # function for signing the request. The record is saved with the key before the invocation. Do not call this
         # method in a database transaction: the callback request cannot read the key before the transaction ends.
         #
-        # Stores the DB record class and name, attacher data atribute and uploader class names, into the context
-        # attribute of the Lambda function invokation payload. Also stores the cached file hash object and the
-        # generated path into the payload.
+        # Stores the DB record class and name, attacher data attribute and uploader class names, and the callback URL
+        # into the context attribute of the Lambda function invocation payload. Also stores the cached file hash object
+        # and the generated path into the payload.
         #
         # After the AWS Lambda function invocation, a `Shrine::Error` will be raised if the response is containing
         # errors. No more response analysis is performed, because Lambda is invoked asynchronously (note the
         # `invocation_type`: 'Event' in the `invoke` call). The results will be sent by Lambda by HTTP requests to
-        # the specified `callbackUrl`.
+        # the callback URL.
         def lambda_process
           cached_file = copy_of_cached_file
           assembly = lambda_default_values
@@ -286,7 +286,7 @@ class Shrine
             data = versions.compact.reduce(:merge!)
             original = data['original']
           else
-            data = original = result['original'] || result
+            data = original = result['original'] || result.except('context')
           end
           original&.dig('metadata')&.delete('key')
 

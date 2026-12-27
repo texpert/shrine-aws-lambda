@@ -615,11 +615,10 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       context 'when the result is the file data itself' do
-        it 'stores this data, without the signing key' do
-          user.avatar_attacher.lambda_save(original)
+        it 'stores this data, without the signing key and the context' do
+          user.avatar_attacher.lambda_save(original.merge('context' => context))
 
-          expect(saved_avatar.id).to eql(original['id'])
-          expect(saved_avatar.metadata).to eql(metadata)
+          expect(JSON.parse(User.find(user.id).avatar_data)).to eql(original.merge('metadata' => metadata))
         end
       end
 

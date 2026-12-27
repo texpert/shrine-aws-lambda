@@ -171,14 +171,14 @@ catching the Lambda callback requests.
 
 Shrine-AWS-Lambda works in such a way that an "assembly" should be created in the `LambdaUploader`, which contains all 
 the information about how the file should be processed. A random generated string is appended to the assembly, stored 
-into the cached file metadata, and used by the Lambda function to sign the requests to the `:lambda_callback_url`, 
+into the cached file metadata, and used by the Lambda function to sign the requests to the `:callback_url`, 
 along with the AWS `:access_key_id` from the AWS credentials Lambda function is running with.
 
 Processing itself happens asynchronously - the invoked Lambda function will issue a PUT HTTP request to the  
-`:lambda_callback_url`, specified in the Shrine's initializer, with the request's payload containing the processing  
-results.
+`:callback_url`, specified in the Shrine's initializer, with the request's payload containing the processing  
+results. If the uploader overrides `callbackURL` in the assembly, the function sends its request to that URL.
 
-The request should be intercepted by a endpoint at the `:lambda_callback_url`, and its payload transferred to the 
+The request should be intercepted by an endpoint at this URL, and its payload transferred to the 
 `lambda_save` method on successful request authorization. 
 
 The authorization is calculating the HTTP request signature using the random string stored in the cached file and 
@@ -280,7 +280,7 @@ Any S3 buckets could be specified, as long as the buckets are defined in the Shr
 
 #### Webhook
 
-A `:callbackUrl` endpoint should be implemented to catch the [AWS Lambda] processing results, authorize, and save them. 
+An endpoint at the `:callback_url` should be implemented to catch the [AWS Lambda] processing results, authorize, and save them. 
 Here is an example of a [Roda] endpoint:
 
 ```ruby
