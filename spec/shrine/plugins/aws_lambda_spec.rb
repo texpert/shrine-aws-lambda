@@ -61,7 +61,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
   describe '#configure' do
     context 'when a known option is passed' do
-      before { shrine.plugin :aws_lambda, settings }
+      # The plugin deletes each known key from the hash that it gets, so it gets a copy.
+      before { shrine.plugin :aws_lambda, settings.dup }
 
       it "sets the received options as uploader's options" do
         expect(shrine.opts).to include(settings)
