@@ -4,7 +4,7 @@ PATH
     shrine-aws-lambda (0.2.1)
       aws-sdk-lambda (~> 1.0)
       aws-sdk-s3 (~> 1.2)
-      shrine (~> 3.4)
+      shrine (~> 3.11)
 
 GEM
   remote: https://rubygems.org/
