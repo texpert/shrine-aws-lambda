@@ -56,6 +56,18 @@ class Shrine
                   end
       end
 
+      # The key that the Lambda function signs its request with. The record does not hold it. `lambda_process` and
+      # `lambda_authorize` derive it from the `signing_secret` option and from the context of the function: the class
+      # name and the primary key of the record, the attachment name, and the storage and the id of the cached file.
+      #
+      # An uploader class gets a copy of the options of `Shrine` when the application defines it. A class from before
+      # the load of the plugin thus has no copy of the secret, and the method then reads the option of `Shrine`.
+      def self.signing_key(shrine_class, context)
+        secret = shrine_class.opts[:signing_secret] || Shrine.opts[:signing_secret]
+        message = [*context['record'], context['name'], *context['file']].to_json
+        OpenSSL::HMAC.hexdigest('SHA256', secret, message)
+      end
+
       # It loads the backgrounding plugin, so that it can override promoting.
       def self.load_dependencies(uploader, _opts = {})
         uploader.plugin :backgrounding
@@ -73,14 +85,15 @@ class Shrine
           attacher
         end
 
-        # Parses the payload of the Lambda request to the callback URL and loads the Shrine Attacher from the
-        # received context.
-        # Derives the signing key from the `signing_secret` option and from the file that the record holds, and uses
-        # it for calculating the signature of the received from Lambda request. Then it compares the calculated and
-        # received signatures.
+        # Parses the payload of the Lambda request to the callback URL. Derives the signing key from the
+        # `signing_secret` option and from the context of the request, and uses it for calculating the signature of
+        # the received from Lambda request. Then it compares the calculated and received signatures.
         #
-        # If the signatures are equal, it returns the attacher and the hash of the parsed result from Lambda, else -
-        # it returns false. It also returns false if the record does not hold the file that the function got.
+        # Only after this check, it reads the class and the record that the context names, and loads the Shrine
+        # Attacher. A request with a wrong signature thus reads no constant and no record.
+        #
+        # If the signatures are equal and the record still holds the file that the function got, it returns the
+        # attacher and the hash of the parsed result from Lambda, else - it returns false.
         # @param [Hash] headers from the Lambda request
         # @option headers [String] 'User-Agent' The AWS Lambda function user agent
         # @option headers [String] 'Content-Type' 'application/json'
@@ -91,44 +104,45 @@ class Shrine
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
         #   received headers matches locally computed AWS signature
         # @return [false] if signature in received headers doesn't match locally computed AWS signature, or if the
-        #   record holds no file, or if the body does not have the format of a Lambda result, or if its context names
-        #   no model with this attachment
-        # @raise the error of the model if the record does not exist, for example because the user deleted it
+        #   body does not have the format of a Lambda result, or if the record does not hold the file that the
+        #   function got
+        # @raise the error of the model if the record of a correctly signed request does not exist, for example
+        #   because the user deleted it
         def lambda_authorize(headers, body)
           result = parse_result(body)
           return false unless result
 
-          context  = result['context']
+          context = result['context']
+          signing_key = AwsLambda.signing_key(shrine_class, context)
+          return false unless signature_matched?(signing_key, headers, body, callback_url(context))
+
           attacher = context_attacher(context)
-
-          return false unless attacher && signature_matched?(attacher, headers, body, callback_url(context))
-
-          [attacher, result]
+          holds_file?(attacher, context['file']) && [attacher, result]
         end
 
         private
 
+        # The function sends JSON in UTF-8. `JSON.parse` keeps a byte sequence that is not valid UTF-8, and Ruby raises
+        # an error when it uses such a string, so the method refuses the body.
         # @return [Hash, nil] the parsed body, or nil if the body does not have the format of a Lambda result
         def parse_result(body)
-          result = JSON.parse(body.to_s)
+          text = body.to_s.dup.force_encoding(Encoding::UTF_8)
+          result = JSON.parse(text) if text.valid_encoding?
           result if result.is_a?(Hash) && valid_context?(result['context'])
         rescue JSON::ParserError
           nil
         end
 
         def valid_context?(context)
-          return false unless context.is_a?(Hash) && text?(context['name'])
-
-          record = context['record']
-          return false unless record.is_a?(Array) && record.size == 2 && text?(record.first)
+          return false unless context.is_a?(Hash) && context['name'].is_a?(String)
+          return false unless pair?(context['record']) && context['record'].first.is_a?(String)
+          return false unless pair?(context['file']) && context['file'].all?(String)
 
           context['callback_url'].nil? || http_url?(context['callback_url'])
         end
 
-        # `JSON.parse` keeps a byte sequence that is not valid UTF-8. Ruby raises an error when it makes the name of a
-        # constant or of a method from such a string.
-        def text?(value)
-          value.is_a?(String) && value.valid_encoding?
+        def pair?(value)
+          value.is_a?(Array) && value.size == 2
         end
 
         def http_url?(url)
@@ -138,50 +152,23 @@ class Shrine
           false
         end
 
-        # The request is not authorised yet, so the context can name any class and any id. Shrine gives the attacher
-        # method also to each class that includes the attachment, and a model also has a finder. The plugin reads the
-        # database only for a class that has both.
-        # @return [Shrine::Attacher, nil] the attacher that the context names, or nil if no model has this attachment
+        # The signature of the request is correct here, so the context is the one that `lambda_process` sent.
+        # @return [Shrine::Attacher] the attacher that the context names
         # @raise the error of the model if the record does not exist
         def context_attacher(context)
           class_name, id = context['record']
-          attacher_name  = :"#{context['name']}_attacher"
-          record_class   = Object.const_get(class_name) if constant?(class_name)
-          return unless model?(record_class, attacher_name) && primary_key?(record_class, id)
-
-          find_record(record_class, id).__send__(attacher_name)
+          find_record(Object.const_get(class_name), id).__send__(:"#{context['name']}_attacher")
         end
 
-        # Ruby raises NameError for a string that is no constant name. It raises TypeError for a name such as
-        # `RUBY_VERSION::Foo`, which goes through a constant that is no module.
-        def constant?(name)
-          Object.const_defined?(name)
-        rescue NameError, TypeError
-          false
-        end
-
-        # An id array is the key of one record only for a model with a composite primary key. For any other model, the
-        # finder reads each record of the array.
-        def primary_key?(record_class, id)
-          key = record_class.primary_key if record_class.respond_to?(:primary_key)
-          return false if id.is_a?(Hash) || id.is_a?(Array) != key.is_a?(Array)
-
-          !id.is_a?(Array) || (id.size == key.size && id.none? { |part| part.is_a?(Array) || part.is_a?(Hash) })
+        # A request is valid only while the record holds the file that the function got.
+        def holds_file?(attacher, file_data)
+          file = attacher.file
+          file.is_a?(Shrine::UploadedFile) && [file.storage_key.to_s, file.id] == file_data
         end
 
         # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
         def find_record(record_class, id)
           record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
-        end
-
-        # A model is a class that includes the attachment and has the finder that `find_record` calls. A constant can
-        # also be an object that answers each message, such as `Sequel::VIRTUAL_ROW`. Such an object also answers
-        # `is_a?`, so the test is `Class#===`, which does not call the object.
-        def model?(record_class, attacher_name)
-          return false unless Class === record_class # rubocop:disable Style/CaseEquality
-
-          record_class.respond_to?(attacher_name) &&
-            (record_class.respond_to?(:with_pk!) || record_class.respond_to?(:find))
         end
 
         # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds
@@ -190,10 +177,7 @@ class Shrine
           context['callback_url'] || Shrine.opts[:callback_url]
         end
 
-        def signature_matched?(attacher, headers, body, url)
-          signing_key = attacher.__send__(:lambda_signing_key)
-          return false unless signing_key
-
+        def signature_matched?(signing_key, headers, body, url)
           incoming_auth_header = auth_header_hash(headers['Authorization'])
           credential = incoming_auth_header['Credential'].to_s.split('/')
           return false unless credential.size == 5 && credential.none?(&:empty?)
@@ -236,9 +220,9 @@ class Shrine
         # signing the request. The key goes into the metadata of the cached file in the payload only: the record does
         # not get it, and this method does not save the record.
         #
-        # Stores the class name and the primary key of the DB record, the attachment name, the attacher class name and
-        # the callback URL into the context attribute of the Lambda function invocation payload. Also stores the cached
-        # file hash object and the generated path into the payload.
+        # Stores the class name and the primary key of the DB record, the attachment name, the storage and the id of
+        # the cached file, the attacher class name and the callback URL into the context attribute of the Lambda
+        # function invocation payload. Also stores the cached file hash object and the generated path into the payload.
         #
         # After the AWS Lambda function invocation, a `Shrine::Error` will be raised if the response is containing
         # errors. No more response analysis is performed, because Lambda is invoked asynchronously (note the
@@ -252,11 +236,8 @@ class Shrine
           raise Error, 'No Lambda function specified!' unless function
           raise Error, "Function #{function} not available on Lambda!" unless function_available?(function)
 
+          assembly[:context] = lambda_context(cached_file, assembly[:callbackURL])
           prepare_assembly(assembly, cached_file, context)
-          assembly[:context] = { 'record'       => [record.class.name, record_id],
-                                 'name'         => name,
-                                 'shrine_class' => self.class.name,
-                                 'callback_url' => assembly[:callbackURL] }
 
           response = lambda_client.invoke(function_name:   function,
                                           invocation_type: 'Event',
@@ -293,21 +274,14 @@ class Shrine
 
         private
 
-        # The key that the Lambda function signs its request with. The record does not hold it. `lambda_process` and
-        # `lambda_authorize` derive it from the `signing_secret` option, the record, the attachment name and the file.
-        # A request is thus valid only while the record holds the file that the function got.
-        # @return [String, nil] the signing key, or nil if the record holds no file or holds versions
-        def lambda_signing_key
-          return unless file.is_a?(Shrine::UploadedFile)
-
-          message = [record.class.name, record_id, name, file.storage_key, file.id].to_json
-          OpenSSL::HMAC.hexdigest('SHA256', lambda_signing_secret, message)
-        end
-
-        # An uploader class gets a copy of the options of `Shrine` when the application defines it. A class from before
-        # the load of the plugin thus has no copy of the secret, and the method then reads the option of `Shrine`.
-        def lambda_signing_secret
-          shrine_class.opts[:signing_secret] || Shrine.opts[:signing_secret]
+        # The function returns the context with its result. The context holds each value of the signing key, so
+        # `lambda_authorize` can check the signature before it reads the record.
+        def lambda_context(cached_file, callback_url)
+          { 'record'       => [record.class.name, record_id],
+            'name'         => name.to_s,
+            'file'         => [cached_file.storage_key.to_s, cached_file.id],
+            'shrine_class' => self.class.name,
+            'callback_url' => callback_url }
         end
 
         # The primary key of a Sequel model can have a name other than `id`.
@@ -378,7 +352,7 @@ class Shrine
             upload_options = get_upload_options(cached_file, context, s)
             s[1][:upload_options] = upload_options if upload_options
           end
-          cached_file.metadata['key'] = lambda_signing_key
+          cached_file.metadata['key'] = AwsLambda.signing_key(shrine_class, assembly[:context])
           assembly[:attachment] = cached_file
         end
 

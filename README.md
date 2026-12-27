@@ -209,9 +209,10 @@ The request should be intercepted by an endpoint at this URL, and its payload tr
 `lambda_save` method on successful request authorization. 
 
 The authorisation is calculating the HTTP request signature using the signing key and the AWS Lambda function's
-`:access_key_id` received in the request `Authorization` header. The plugin derives the key again, from the file that
-the record holds at that time. Then, the calculated signature is compared to the received in the same `Authorization`
-header AWS Lambda signature. A request is thus valid only while the record holds the file that the function got.
+`:access_key_id` received in the request `Authorization` header. The plugin derives the key again, from the context that
+the function returns with its result. Then, the calculated signature is compared to the received in the same
+`Authorization` header AWS Lambda signature. Only after this check, the plugin reads the record that the context names.
+It refuses the request if the record no longer holds the file that the function got.
 
 #### Usage
 
