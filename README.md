@@ -512,8 +512,37 @@ again.
 | `... is not in the gem`, `The gem contains test files`, or `The gem contains files that can hold a credential` | The file list of the gemspec is wrong | Correct `gem.files` in the gemspec |
 
 If a job fails after the push to RubyGems, the gem is public, but the tag or the GitHub release is missing. Do not
-start the workflow again, because it stops at the check `RubyGems already has ...`. Do steps 3 and 4 of the section
-"Releasing manually" instead.
+start the workflow again, because it stops at the check `RubyGems already has ...`. Complete the release from the files
+of the failed run instead:
+
+1. Find the ID of the failed run (`databaseId`) and the commit of the published gem (`headSha`):
+
+   ```bash
+   $ gh run list --repo texpert/shrine-aws-lambda --workflow release.yml --json databaseId,headSha,createdAt,conclusion
+   ```
+
+2. Download the gem file, its checksums and the release notes into the `pkg/` folder, which `git` ignores:
+
+   ```bash
+   $ gh run download <run ID> --repo texpert/shrine-aws-lambda --name release --dir pkg
+   ```
+
+3. Look for the tag on GitHub. If the first command below prints a line, the workflow made the tag: go to step 4. If
+   not, make the tag on the commit of the published gem:
+
+   ```bash
+   $ git ls-remote --tags origin 0.3.0
+   $ git fetch origin main
+   $ git tag -a 0.3.0 -m 'Release 0.3.0' <commit>
+   $ git push origin 0.3.0
+   ```
+
+4. Publish the GitHub release:
+
+   ```bash
+   $ gh release create 0.3.0 --verify-tag --title 'Release 0.3.0' --notes-file pkg/RELEASE_NOTES.md \
+       pkg/shrine-aws-lambda-0.3.0.gem pkg/shrine-aws-lambda-0.3.0.gem.sha256 pkg/shrine-aws-lambda-0.3.0.gem.sha512
+   ```
 
 #### RubyGems trusted publisher
 
@@ -539,10 +568,11 @@ $ gem owner shrine-aws-lambda -a friend@example.com
 
 #### Releasing manually
 
-Use this procedure only when GitHub Actions is not available, when the workflow is broken, or to complete a release that
-failed after the push to RubyGems. You must be an owner of the gem on RubyGems, with your RubyGems credentials in the
-`~/.gem/credentials` file (`$ gem signin` writes them). The gemspec sets `rubygems_mfa_required`, so `gem push` asks for
-a one-time code.
+Use this procedure only when GitHub Actions is not available or when the workflow is broken. To complete a release that
+failed after the push to RubyGems, follow the end of the section "Publishing a release" instead.
+
+You must be an owner of the gem on RubyGems, with your RubyGems credentials in the `~/.gem/credentials` file
+(`$ gem signin` writes them). The gemspec sets `rubygems_mfa_required`, so `gem push` asks for a one-time code.
 
 Start after the merge of the release pull request, when the `CI` run of the merge commit is green.
 
