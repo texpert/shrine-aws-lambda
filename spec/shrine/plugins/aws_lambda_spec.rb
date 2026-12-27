@@ -254,6 +254,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         ['{"context":{"name":"avatar","record":["Nope",1]}}', '{"context":{"name":"avatar","record":["nope",1]}}',
          '{"context":{"name":"avatar","record":["String",1]}}',
          '{"context":{"name":"avatar","record":["ActiveRecord::Base",1]}}',
+         '{"context":{"name":"avatar","record":["RUBY_VERSION::Foo",1]}}',
+         '{"context":{"name":"avatar","record":["User::",1]}}',
          '{"context":{"name":"logo","record":["User",1]}}', '{"context":{"name":"avatar","record":["User",[1]]}}',
          '{"context":{"name":"avatar","record":["User",{"id":1}]}}'].each do |unknown_body|
           it "returns false for #{unknown_body.inspect}" do
@@ -269,6 +271,23 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           body = { context: { record: ['User', 0], name: 'avatar' }, original: {} }.to_json
 
           expect { Shrine::Attacher.lambda_authorize(headers, body) }.to raise_error(ActiveRecord::RecordNotFound)
+        end
+      end
+
+      context 'when the class name of the model has a letter outside ASCII' do
+        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+        let(:user_class) do
+          user_class = stub_const('Élève', Class.new(ActiveRecord::Base))
+          user_class.table_name = :users
+          user_class
+        end
+        let(:body) { { context: { record: ['Élève', user.id], name: 'avatar' }, original: {} }.to_json }
+
+        it 'accepts a request that is signed with the key of the record' do
+          user.update_column(:avatar_data, cached_data.to_json)
+          headers = signed_headers(body, signing_key(user_class.find(user.id)))
+
+          expect(Shrine::Attacher.lambda_authorize(headers, body)).to be_a(Array)
         end
       end
 

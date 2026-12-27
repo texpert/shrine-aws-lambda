@@ -143,8 +143,12 @@ class Shrine
           find_record(record_class, id).__send__(attacher_name)
         end
 
+        # Ruby raises NameError for a string that is no constant name. It raises TypeError for a name such as
+        # `RUBY_VERSION::Foo`, which goes through a constant that is no module.
         def constant?(name)
-          name.match?(/\A[A-Z]\w*(::[A-Z]\w*)*\z/) && Object.const_defined?(name)
+          Object.const_defined?(name)
+        rescue NameError, TypeError
+          false
         end
 
         # An id array is the key of one record only for a model with a composite primary key. For any other model, the
