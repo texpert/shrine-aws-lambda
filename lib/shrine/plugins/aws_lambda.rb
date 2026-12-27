@@ -196,9 +196,9 @@ class Shrine
         # function for signing the request. The record is saved with the key before the invocation. Do not call this
         # method in a database transaction: the callback request cannot read the key before the transaction ends.
         #
-        # Stores the DB record class and name, attacher data attribute and uploader class names, and the callback URL
-        # into the context attribute of the Lambda function invocation payload. Also stores the cached file hash object
-        # and the generated path into the payload.
+        # Stores the class name and the primary key of the DB record, the attachment name, the attacher class name and
+        # the callback URL into the context attribute of the Lambda function invocation payload. Also stores the cached
+        # file hash object and the generated path into the payload.
         #
         # After the AWS Lambda function invocation, a `Shrine::Error` will be raised if the response is containing
         # errors. No more response analysis is performed, because Lambda is invoked asynchronously (note the
