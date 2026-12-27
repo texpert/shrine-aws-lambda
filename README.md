@@ -376,6 +376,9 @@ section at the top of the file, under one of the headings
 - A short description of the change [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
 ```
 
+After a release, the file has no `Unreleased` section. The next pull request with an entry adds the section again, with
+the version of the last release in the `Full Changelog` link.
+
 #### Preparing a release
 
 Merge all the pull requests that should make it into the new release into the `main` branch, then checkout and pull the
