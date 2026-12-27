@@ -10,6 +10,7 @@
 
 **Merged pull requests:**
 
+- Add the `Release` workflow, which publishes a version of the gem on RubyGems as a trusted publisher and then makes the tag and the GitHub release. A tag of a new version has no `v` before the number [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
 - Add CI workflows that run the lint, the audit of the gems, and the specs on Ruby 3.3 to 4.1, on the development version of Ruby and on the lowest Shrine version, and add binstubs for these checks [\#8](https://github.com/texpert/shrine-aws-lambda/pull/8) ([texpert](https://github.com/texpert))
 - Add `AGENTS.md` with the rules for coding agents, and prepare a release in a pull request [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
 

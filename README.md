@@ -401,13 +401,16 @@ the next section describes.
 
 #### Preparing a release
 
+The commands and the names below use `0.3.0` as the new version: put your version in its place. A tag and a changelog
+heading of a new version have no `v` before the number. The tags up to `v0.2.1` have it.
+
 Merge all the pull requests that should make it into the new release into the `main` branch, then checkout and pull the
 branch. Create a branch for the release:
 
 ```bash
 $ git checkout main
 $ git pull
-$ git checkout -b release/v0.1.1
+$ git checkout -b release/0.3.0
 ```
 
 Write the new version number into the `lib/shrine/plugins/aws_lambda/version.rb` file. Then run `$ bundle install`,
@@ -417,10 +420,14 @@ In the `CHANGELOG.md` file, change the heading and the link of the `Unreleased` 
 with the date of the release. If the file has no `Unreleased` section, add the section of the new version:
 
 ```markdown
-## [v0.1.1](https://github.com/texpert/shrine-aws-lambda/tree/v0.1.1) (2022-07-03)
+## [0.3.0](https://github.com/texpert/shrine-aws-lambda/tree/0.3.0) (2026-12-28)
 
-[Full Changelog](https://github.com/texpert/shrine-aws-lambda/compare/v0.1.0...v0.1.1)
+[Full Changelog](https://github.com/texpert/shrine-aws-lambda/compare/v0.2.1...0.3.0)
 ```
+
+The `Release` workflow takes the notes of the GitHub release from this section, which it finds by the version in the
+heading. If the heading is still `Unreleased`, the workflow does not find the section, and the notes are only a list of
+commits.
 
 Then list the Dependabot pull requests that were merged since the last release. Give the date of that release to the
 command:
@@ -441,25 +448,88 @@ file. It writes the whole file again from the titles and the labels of the merge
 entries that the pull requests added. Specify the new version as a `--future-release` command line parameter:
 
 ```bash
-$ github_changelog_generator -u texpert -p shrine-aws-lambda --future-release v0.1.1
+$ github_changelog_generator -u texpert -p shrine-aws-lambda --future-release 0.3.0
 ```
 
 Then commit the changes, push the branch and open a pull request for the release:
 
 ```bash
 $ git add .
-$ git commit -m 'Preparing the new v0.1.1 release'
-$ git push -u origin release/v0.1.1
+$ git commit -m 'Preparing the new 0.3.0 release'
+$ git push -u origin release/0.3.0
 ```
 
 Give the pull request the label `release`. The `github_changelog_generator` leaves a pull request with this label out of
 the changelog.
 
-Build and publish the gem only after the merge of this pull request.
+Publish the gem only after the merge of this pull request. The `CI` workflow must run on the merge commit, so do not
+put a marker such as `[skip ci]` into the title of the pull request.
 
-#### RubyGems credentials
+#### Publishing a release
 
-Ensure you have the RubyGems credentials located in the `~/.gem/credentials` file.
+The `Release` workflow (`.github/workflows/release.yml`) publishes the gem. It starts only when you start it: a merge
+into `main` publishes nothing. One run does these steps, in this order:
+
+1. It does the checks of the table below.
+2. It builds the gem with `gem build --strict` and examines the files of the built gem.
+3. It pushes the gem to RubyGems.
+4. It makes the annotated tag `0.3.0` on the commit of the gem.
+5. It publishes the GitHub release, with the notes from the `CHANGELOG.md` file. It attaches the gem file and the
+   SHA-256 and SHA-512 checksums of that file.
+
+The push to RubyGems is the only step that you cannot undo. You can yank a version, but RubyGems does not accept the
+same version number again. Thus each check runs before the push, and the tag and the GitHub release come after it.
+
+To publish the version:
+
+1. Merge the pull request of the release. Wait until the `CI` run of the merge commit on `main` is green.
+2. On GitHub, open the `Actions` tab, select the `Release` workflow, and push the `Run workflow` button.
+3. Keep `main` as the branch. Enter the version as the `lib/shrine/plugins/aws_lambda/version.rb` file has it. The
+   workflow ignores a `v` before the number.
+4. Push the green `Run workflow` button. The run has three jobs: `Verify and build`, `Publish to RubyGems` and
+   `Tag and publish the GitHub release`.
+5. Look for the new version on the [RubyGems page](https://rubygems.org/gems/shrine-aws-lambda) of the gem and on the
+   [Releases page](https://github.com/texpert/shrine-aws-lambda/releases).
+
+The [GitHub CLI] can start the workflow too:
+
+```bash
+$ gh workflow run release.yml --repo texpert/shrine-aws-lambda --ref main -f version=0.3.0
+```
+
+When a check fails, the workflow has published nothing and has made no tag. Correct the cause and start the workflow
+again.
+
+| Message of the failed run | Cause | Correction |
+| --- | --- | --- |
+| `is not a valid gem version` | The version that you entered is not a version number | Enter the correct version |
+| `A release must start from main` | The run was on another branch | Start the workflow on `main` |
+| `is not the version of the gemspec` | The version that you entered is not the version of the `version.rb` file | Enter the version of the file, or merge a release pull request that sets the version |
+| `The tag ... already exists`, or `RubyGems already has ...` | This version was released before | Set a new version in a new release pull request |
+| `ci.yml has no successful run` | The `CI` run of the commit failed, has not completed, or did not start | Wait for the run, or correct the failure and release from the new commit |
+| `No release notes` | The `CHANGELOG.md` file has no section for the version, and no commit came after the last tag | Add the section |
+| `gem build` fails | RubyGems has a warning about the gemspec | Correct the gemspec |
+| `... is not in the gem`, `The gem contains test files`, or `The gem contains files that can hold a credential` | The file list of the gemspec is wrong | Correct `gem.files` in the gemspec |
+
+If a job fails after the push to RubyGems, the gem is public, but the tag or the GitHub release is missing. Do not
+start the workflow again, because it stops at the check `RubyGems already has ...`. Do steps 3 and 4 of the section
+"Releasing manually" instead.
+
+#### RubyGems trusted publisher
+
+The workflow uses no RubyGems key from a secret. It signs in to RubyGems as a [trusted publisher]: RubyGems accepts
+the identity token of a run of the `release.yml` file in this repository, and gives the run a key that is valid for a
+short time.
+
+The gem has one trusted publisher on rubygems.org, on the `Trusted publishers` page of the gem. It has these values:
+
+- Repository owner: `texpert`
+- Repository name: `shrine-aws-lambda`
+- Workflow filename: `release.yml`
+- Environment: empty
+
+If you change the name of the workflow file or of the repository, or if you give the job `Publish to RubyGems` a GitHub
+environment, change the trusted publisher to agree. If not, RubyGems refuses the push.
 
 #### Adding a gem owner
 
@@ -467,41 +537,51 @@ Ensure you have the RubyGems credentials located in the `~/.gem/credentials` fil
 $ gem owner shrine-aws-lambda -a friend@example.com
 ```
 
-#### Building a new gem version
+#### Releasing manually
 
-The pull request of the release sets the version of the gem. After its merge, build the gem from the `main` branch:
+Use this procedure only when GitHub Actions is not available, when the workflow is broken, or to complete a release that
+failed after the push to RubyGems. You must be an owner of the gem on RubyGems, with your RubyGems credentials in the
+`~/.gem/credentials` file (`$ gem signin` writes them). The gemspec sets `rubygems_mfa_required`, so `gem push` asks for
+a one-time code.
 
-```bash
-$ git checkout main
-$ git pull
-$ gem build shrine-aws-lambda.gemspec
-```
+Start after the merge of the release pull request, when the `CI` run of the merge commit is green.
 
-Assuming the version was set to `0.2.0`, a `shrine-aws-lambda-0.2.0.gem` binary file will be generated at the root of 
-the app (repo).
+1. Build the gem from a clean `main` branch. `git status` must show no change, because `gem build` takes the files as
+   they are on the disk:
 
-- The binary file shouldn't be added into the `git` tree, it will be pushed into the RubyGems and to the GitHub releases
+   ```bash
+   $ git checkout main
+   $ git pull
+   $ git status
+   $ gem build shrine-aws-lambda.gemspec --strict
+   ```
 
-#### Pushing a new gem release to RubyGems
+   `--strict` needs RubyGems 4 or later (`$ gem --version`). An older RubyGems refuses the development dependencies of
+   the gemspec, which have no upper limit. The `.gitignore` file keeps the built `shrine-aws-lambda-0.3.0.gem` file out
+   of the `git` tree.
 
-```bash
-$ gem push shrine-aws-lambda-0.2.0.gem # don't forget to specify the correct version number
-```
+2. Examine the files of the gem, then push it. The gem must hold six files: `CHANGELOG.md`, `LICENSE`, `README.md`, the
+   gemspec and the two files of `lib/`:
 
-#### Crafting the new release on GitHub
+   ```bash
+   $ gem specification shrine-aws-lambda-0.3.0.gem files
+   $ gem push shrine-aws-lambda-0.3.0.gem
+   ```
 
-On the [Releases page](https://github.com/texpert/shrine-aws-lambda/releases) push the `Draft a new release` button.
+3. Make the annotated tag and push it:
 
-The new release editing page opens, on which the following actions could be taken:
+   ```bash
+   $ git tag -a 0.3.0 -m 'Release 0.3.0'
+   $ git push origin 0.3.0
+   ```
 
-- Choose the repo branch (default is `main`)
-- Insert a tag version (usually, the tag should correspond to the gem's new version, v0.0.1, for example)
- - the tag will be created by GitHub on the last commit into the chosen branch
-- Fill the release Title and Description
-- Attach the binary file with the generated gem version
-- If the release is not yet ready for production, mark the `This is a pre-release` checkbox
-- Press either the `Publish release`, or the `Save draft button` if you want to publish it later
- - After publishing the release, the the binary gem file will be available on GitHub and could be removed locally
+4. Publish the GitHub release. The `notes.md` file holds the section of the version from the `CHANGELOG.md` file:
+
+   ```bash
+   $ gh release create 0.3.0 --title 'Release 0.3.0' --notes-file notes.md shrine-aws-lambda-0.3.0.gem
+   ```
+
+   Then remove the local gem file.
 
 
 ## Inspiration
@@ -524,6 +604,7 @@ article], which pointed me to use the [Sharp] library for image resizing.
 [AWS profiles]: https://docs.aws.amazon.com/cli/latest/userguide/cli-multiple-profiles.html
 [asdf]: https://asdf-vm.com
 [AWS S3]: https://aws.amazon.com/s3/
+[GitHub CLI]: https://cli.github.com
 [Janko]: https://github.com/janko-m
 [lambda-image-resize]: https://github.com/texpert/lambda-image-resize.js
 [mise]: https://mise.jdx.dev
@@ -537,3 +618,4 @@ article], which pointed me to use the [Sharp] library for image resizing.
 [Shrine upload_options plugin]: http://shrinerb.com/rdoc/classes/Shrine/Plugins/UploadOptions.html
 [Shrine versions plugin]: http://shrinerb.com/rdoc/classes/Shrine/Plugins/Versions.html
 [Tim Uckun]: https://github.com/timuckun
+[trusted publisher]: https://guides.rubygems.org/trusted-publishing/

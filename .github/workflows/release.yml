@@ -1,0 +1,350 @@
+# Runs on: a manual start only (`workflow_dispatch`), from `main`, with the version as input.
+# A merge into `main` releases nothing.
+#
+# The workflow does not run the specs. The workflow `CI` (ci.yml) already ran on this commit when
+# it came to `main`, so the release only requires that this run passed.
+#
+# The order of the steps is important. A version that RubyGems has accepted cannot be replaced, so
+# each check runs before the push to RubyGems. The git tag and the GitHub release come after the
+# push, because they can be made again. If the push passes and a later step fails, the gem is
+# public: make the tag and the GitHub release manually, and do not start this workflow again.
+#
+# The workflow signs in to RubyGems as a trusted publisher. RubyGems accepts the identity token of
+# a run of this file, and no secret holds a RubyGems key. The trusted publisher of the gem on
+# rubygems.org names this file, so a new file name needs a new trusted publisher.
+#
+# The full procedure, with the manual fallback: README.md, "Gem Maintenance".
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release. It must be the version of lib/shrine/plugins/aws_lambda/version.rb (example: 0.3.0)'
+        required: true
+
+permissions:
+  contents: read
+
+# Only one release runs at a time, and a new run does not stop the run before it.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GEM_NAME: shrine-aws-lambda
+
+jobs:
+  build:
+    name: Verify and build
+    runs-on: ubuntu-latest
+    # The permissions of a job replace those of the workflow.
+    permissions:
+      contents: read
+      actions: read # to list the `CI` runs of this commit
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      gem_file: ${{ steps.build.outputs.gem_file }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all tags and commits, for the tag check and for the commit list
+          persist-credentials: false
+
+      # The RubyGems version is pinned on purpose. The RubyGems of the Ruby in `.tool-versions`
+      # warns about a dependency without an upper limit, and `--strict` makes each warning an
+      # error. The development dependencies of the gemspec have no upper limit, so the build fails
+      # there. RubyGems 4 does not have this warning. It still refuses a gemspec without a homepage
+      # or without `required_ruby_version`.
+      #
+      # A new RubyGems release can change what `--strict` refuses. With the pin, such a release
+      # cannot fail a gem release. When the Ruby of the runner has a newer RubyGems, setup-ruby
+      # keeps that newer version.
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: .tool-versions
+          rubygems: 4.0.23
+
+      # Each check that can stop the release runs here, before the gem is built.
+      - name: Verify that the version can be released
+        id: verify
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION#v}"
+
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)*$ ]]; then
+            echo "::error::'$version' is not a valid gem version"
+            exit 1
+          fi
+
+          if [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::A release must start from $DEFAULT_BRANCH, but this run is on $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+          gem_version=$(ruby -e 'puts Gem::Specification.load(ARGV[0]).version' "$GEM_NAME.gemspec")
+          if [ "$version" != "$gem_version" ]; then
+            echo "::error::The version of the input ($version) is not the version of the gemspec ($gem_version)"
+            exit 1
+          fi
+
+          # The tags up to v0.2.1 have the prefix `v`. The tags that this workflow makes have none.
+          for tag in "$version" "v$version"; do
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "::error::The tag $tag already exists"
+              exit 1
+            fi
+          done
+
+          ruby -rjson -ropen-uri -e '
+            version, gem_name = ARGV
+            begin
+              published = JSON.parse(URI.open("https://rubygems.org/api/v1/versions/#{gem_name}.json").read)
+            rescue OpenURI::HTTPError => e
+              raise unless e.io.status.first == "404" # RubyGems does not know the gem
+
+              published = []
+            end
+            if published.any? { |release| release["number"] == version }
+              abort "::error::RubyGems already has #{gem_name} #{version}"
+            end
+          ' "$version" "$GEM_NAME"
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # A run that has not completed fails this check: wait for it, then start the release again.
+      # The workflow `Test upcoming versions` (experimental.yml) is not in the list. It tests the
+      # development version of Ruby, which can fail for a cause that is not in the gem.
+      - name: Verify that CI passed for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED_WORKFLOWS: ci.yml
+        run: |
+          set -euo pipefail
+
+          for workflow in $REQUIRED_WORKFLOWS; do
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA"
+
+            if [ "$(gh api "$runs&status=success&per_page=1" --jq '.total_count')" -gt 0 ]; then
+              echo "$workflow: passed"
+              continue
+            fi
+
+            echo "::error::$workflow has no successful run for $GITHUB_SHA"
+            recorded=$(gh api "$runs&per_page=20" --jq '.workflow_runs[] | "  \(.status) \(.conclusion // "-") \(.html_url)"')
+            echo "${recorded:-  (this commit has no run)}"
+            exit 1
+          done
+
+      - name: Collect the release notes
+        env:
+          VERSION: ${{ steps.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p pkg
+
+          # The notes are the section of the version in CHANGELOG.md. A heading of that file is a
+          # link with a date, such as "## [0.3.0](https://github.com/.../tree/0.3.0) (2026-12-27)".
+          # The script compares the first word of the link text, without the prefix `v` of the old
+          # headings, with the version.
+          notes=$(ruby -e '
+            def heading_version(line)
+              match = line.match(/\A##\s+(.+?)\s*\z/)
+              return nil unless match
+
+              title = match[1]
+              title = Regexp.last_match(1) if title =~ /\A\[([^\]]+)\]\([^)]*\)/
+              title[/\A\S+/]&.delete_prefix("v")
+            end
+
+            version = ARGV[0]
+            lines = File.readlines("CHANGELOG.md", chomp: true)
+            start = lines.index { |line| heading_version(line) == version }
+
+            if start
+              rest = lines[(start + 1)..]
+              stop = rest.index { |line| heading_version(line) }
+              puts (stop ? rest[0...stop] : rest).join("\n").strip
+            end
+          ' "$VERSION")
+
+          # Without a section for the version, the notes are the commits since the last tag. A
+          # section of CHANGELOG.md has its own "Full Changelog" link, and the commit list gets one
+          # here.
+          if [ -z "$notes" ]; then
+            echo "::warning::CHANGELOG.md has no section for $VERSION. The notes are the commit list."
+            previous_tag=$(git describe --tags --abbrev=0 2>/dev/null || true)
+            notes=$(git log --no-merges --pretty=format:'* %s (%h)' "${previous_tag:+$previous_tag..}HEAD")
+
+            if [ -n "$notes" ] && [ -n "$previous_tag" ]; then
+              notes+=$'\n\n'"**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$previous_tag...$VERSION"
+            fi
+          fi
+
+          # A version with no section and no commit is a release that nobody wanted.
+          if [ -z "$notes" ]; then
+            echo "::error::No release notes: CHANGELOG.md has no section for $VERSION, and no commit came after the last tag"
+            exit 1
+          fi
+
+          echo "$notes" > pkg/RELEASE_NOTES.md
+
+          echo '--- release notes ---'
+          cat pkg/RELEASE_NOTES.md
+
+      # `--strict` makes each warning about the gemspec an error.
+      - name: Build the gem
+        id: build
+        env:
+          VERSION: ${{ steps.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          gem build "$GEM_NAME.gemspec" --strict --output "pkg/$GEM_NAME-$VERSION.gem"
+          echo "gem_file=$GEM_NAME-$VERSION.gem" >> "$GITHUB_OUTPUT"
+
+      # This step reads the built file, which is the file that the next job pushes.
+      - name: Verify the content of the gem
+        env:
+          VERSION: ${{ steps.verify.outputs.version }}
+          GEM_FILE: pkg/${{ steps.build.outputs.gem_file }}
+        run: |
+          set -euo pipefail
+
+          built_version=$(ruby -rrubygems/package -e 'puts Gem::Package.new(ARGV[0]).spec.version' "$GEM_FILE")
+          if [ "$built_version" != "$VERSION" ]; then
+            echo "::error::The built gem has the version $built_version, not $VERSION"
+            exit 1
+          fi
+
+          manifest=$(ruby -rrubygems/package -e 'puts Gem::Package.new(ARGV[0]).spec.files' "$GEM_FILE")
+          echo "--- files of the gem ($(wc -l <<< "$manifest")) ---"
+          echo "$manifest"
+
+          # The gemspec lists its files with `Dir[]`, which gives an empty result, and no error,
+          # for a name that matches no file.
+          for required in "lib/shrine/plugins/aws_lambda.rb" "lib/shrine/plugins/aws_lambda/version.rb" \
+                          "CHANGELOG.md" "README.md" "LICENSE" "$GEM_NAME.gemspec"; do
+            if ! grep -qxF "$required" <<< "$manifest"; then
+              echo "::error::$required is not in the gem"
+              exit 1
+            fi
+          done
+
+          # RubyGems adds the `test_files` of a gemspec to its files.
+          packaged_tests=$(grep -E '(^|/)(test|spec)/' <<< "$manifest" || true)
+          if [ -n "$packaged_tests" ]; then
+            echo "::error::The gem contains test files:"
+            echo "$packaged_tests"
+            exit 1
+          fi
+
+          leaked=$(grep -E '(^|/)(\.env.*|.*\.pem|.*\.key|.*\.p12|credentials\.yml\.enc)$' <<< "$manifest" || true)
+          if [ -n "$leaked" ]; then
+            echo "::error::The gem contains files that can hold a credential:"
+            echo "$leaked"
+            exit 1
+          fi
+
+      - name: Write the checksums
+        env:
+          GEM_FILE: ${{ steps.build.outputs.gem_file }}
+        run: |
+          set -euo pipefail
+          cd pkg
+          sha256sum "$GEM_FILE" > "$GEM_FILE.sha256"
+          sha512sum "$GEM_FILE" > "$GEM_FILE.sha512"
+          cat "$GEM_FILE.sha256" "$GEM_FILE.sha512"
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: pkg/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to RubyGems
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # the identity token that RubyGems accepts from a trusted publisher
+
+    steps:
+      # The checkout is only for `.tool-versions`, which pins the Ruby that pushes the gem.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: .tool-versions
+          rubygems: 4.0.23
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: pkg
+
+      - name: Verify the checksums
+        env:
+          GEM_FILE: ${{ needs.build.outputs.gem_file }}
+        run: |
+          set -euo pipefail
+          cd pkg
+          sha256sum -c "$GEM_FILE.sha256"
+          sha512sum -c "$GEM_FILE.sha512"
+
+      # The action gives the identity token of this run to RubyGems and gets a key that is valid
+      # for a short time. It puts the key into `GEM_HOST_API_KEY`, which `gem push` reads.
+      - name: Sign in to RubyGems as a trusted publisher
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+
+      - name: Push the gem to RubyGems
+        env:
+          GEM_FILE: pkg/${{ needs.build.outputs.gem_file }}
+        run: gem push "$GEM_FILE"
+
+  release:
+    name: Tag and publish the GitHub release
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }} # the commit of the built gem
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: pkg
+
+      - name: Make the annotated tag
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$VERSION" -m "Release $VERSION"
+          git push origin "refs/tags/$VERSION"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          GEM_FILE: ${{ needs.build.outputs.gem_file }}
+        run: |
+          set -euo pipefail
+          gh release create "$VERSION" \
+            --title "Release $VERSION" \
+            --notes-file pkg/RELEASE_NOTES.md \
+            --verify-tag \
+            "pkg/$GEM_FILE" "pkg/$GEM_FILE.sha256" "pkg/$GEM_FILE.sha512"
