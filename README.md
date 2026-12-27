@@ -359,6 +359,10 @@ $ bundle exec rspec
 
 The specs need no AWS account. They use stubbed AWS responses and an SQLite database in memory.
 
+The `CI` workflow (`.github/workflows/ci.yml`) runs on each push and each pull request. It runs the specs on Ruby 3.3,
+3.4, 4.0, 4.1 and on the development version of Ruby, and it runs the lint. A failure on the development version does
+not fail the workflow.
+
 #### Changelog
 
 Each pull request adds its entry to the `CHANGELOG.md` file. Only the pull request of a release has no entry of its own.

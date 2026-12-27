@@ -30,12 +30,13 @@ A change of the payload or of the result must agree with the function. Read `ind
 - `spec/fixtures/` holds the headers and the body of one callback request.
 - `spec/support/` holds the helpers of the specs: a fake file, a log capture, and the set-up of the stubbed storages and of the database.
 - `.rubocop.yml` holds the lint settings, with the lists of cops in `enabled.yml` and `disabled.yml`.
+- `.github/workflows/ci.yml` is the CI workflow (section "CI").
 - `.tool-versions` pins the Ruby version. `Gemfile.lock` is a tracked file. It has the `ruby` platform and no `CHECKSUMS` section: keep both after each `bundle` command.
 
 ## Ground rules
 
 - **Branch first.** Start from the latest `main`, which is the default branch. `develop` and `shrine-3` are old branches. Use the prefix `feature/`, `fix/`, `security/` or `release/`. A release also goes through a PR (`README.md`, "Preparing a release").
-- **Support range.** The gem supports Ruby 3.3 or later and Shrine 3.11 or later (`README.md`, "Requirements"). `.tool-versions` pins a newer Ruby, so the specs do not find a method that Ruby 3.3 lacks.
+- **Support range.** The gem supports Ruby 3.3 or later and Shrine 3.11 or later (`README.md`, "Requirements"). `.tool-versions` pins a newer Ruby, so the local specs do not find a method that Ruby 3.3 lacks. The `test` job of CI runs the specs on Ruby 3.3 (section "CI").
 - **Specs.** A code change ships with specs. A refactor that keeps the behaviour, and a change of docs or config only, need no spec. Say so when a spec is not feasible.
 - **Approval.** Make no commit and no push before the user approves it. Also wait for approval before you publish the gem on RubyGems or a release on GitHub. A published gem version cannot be replaced.
 - **Prose.** A reader must understand all prose easily. Write short sentences in the active voice, in British English, with plain words. This applies to code comments, commit messages, PR titles and descriptions, spec descriptions and Markdown files.
@@ -66,4 +67,9 @@ This section lists only the problems that make a check fail on an unchanged `mai
 
 ## CI
 
-The gem has no CI workflow, and thus no suite workflow. The checks of the table above are the only checks of a branch. Dependabot looks for gem updates each day (`.github/dependabot.yml`).
+The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each push and each pull request. It has two jobs:
+
+- `test` runs `bundle exec rspec` on Ruby 3.3, 3.4, 4.0, 4.1 and `head`. Each Ruby version has a job of its own, with the name `test (Ruby <version>)`. `head` is the development version of Ruby. A failure on `head` does not fail the workflow, so read the log of that job to know its result.
+- `lint` runs `bundle exec rubocop`, without the `-A` flag, on the Ruby of `.tool-versions`.
+
+Each job installs the gem versions of `Gemfile.lock`. Dependabot looks for updates of the gems and of the GitHub Actions each day (`.github/dependabot.yml`).

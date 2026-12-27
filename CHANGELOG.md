@@ -10,6 +10,7 @@
 
 **Merged pull requests:**
 
+- Add a CI workflow that runs the lint, and the specs on Ruby 3.3 to 4.1 and on the development version of Ruby [\#8](https://github.com/texpert/shrine-aws-lambda/pull/8) ([texpert](https://github.com/texpert))
 - Add `AGENTS.md` with the rules for coding agents, and prepare a release in a pull request [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
 
 ## [v0.2.1](https://github.com/texpert/shrine-aws-lambda/tree/v0.2.1) (2023-05-15)

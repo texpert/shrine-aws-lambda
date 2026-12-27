@@ -13,6 +13,8 @@ AllCops:
   NewCops: enable
   Exclude:
     - 'db/**/*'
+    # This list replaces the default list of RuboCop. CI installs the gems in `vendor/bundle`.
+    - 'vendor/**/*'
   # Default formatter will be used if no -f/--format option is given.
   DisplayCopNames: true
   # Style guide URLs are not displayed in offense messages by default. Change
