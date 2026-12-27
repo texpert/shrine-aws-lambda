@@ -404,6 +404,10 @@ the next section describes.
 The commands and the names below use `0.3.0` as the new version: put your version in its place. A tag and a changelog
 heading of a new version have no `v` before the number. The tags up to `v0.2.1` have it.
 
+To test the release procedure first, publish a prerelease, which is a version with a letter, such as `0.3.0.rc1`.
+Bundler and `gem install` do not select a prerelease unless the user asks for one. The final version `0.3.0` then needs
+a release pull request and a changelog section of its own.
+
 Merge all the pull requests that should make it into the new release into the `main` branch, then checkout and pull the
 branch. Create a branch for the release:
 
