@@ -3,7 +3,7 @@
 #          `CI / audit`.
 #
 # `Gemfile.lock` is in the git tree. Thus `bundler-cache: true` installs the same gem versions in each
-# job, and keeps them in a cache.
+# job, except `test (Ruby 3.3, lowest Shrine)`, and keeps them in a cache.
 #
 # The workflow `Test upcoming versions` (experimental.yml) runs the specs on the development version
 # of Ruby.
