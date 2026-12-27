@@ -10,7 +10,7 @@ The plugin starts an AWS Lambda function for a file that is already in an S3 buc
 
 1. The application saves a record with a cached file. A background job then calls `Shrine::Attacher.lambda_process`.
 2. The plugin builds the payload for the function, which the gem calls the assembly. The method `lambda_process_versions` of the uploader gives the function name and the versions.
-3. The plugin starts the function with the invocation type `Event`. AWS thus does not wait for the result.
+3. The plugin starts the function with the invocation type `Event`. The plugin thus does not wait for the result.
 4. The function sends the result in a signed `PUT` request to the `callback_url` option of the plugin.
 5. The endpoint of the application calls `Shrine::Attacher.lambda_authorize`, which checks the signature of the request. Then the endpoint calls `lambda_save` on the attacher, which stores the result in the record.
 
