@@ -215,8 +215,10 @@ class Shrine
         # Only `lambda_process` sets the key: a visitor who chooses it could sign a callback request.
         def cached(...)
           file = super
-          file.metadata.reject! { |name, _| name.to_s == 'key' } if file.is_a?(Shrine::UploadedFile)
-          file
+          return file unless file.is_a?(Shrine::UploadedFile)
+
+          # The metadata hash can belong to the caller, so it stays as it is.
+          uploaded_file(file.data.merge('metadata' => file.metadata.reject { |name, _| name.to_s == 'key' }))
         end
 
         # The Lambda function sends the single file data hash in the `original` attribute of the result. Only this

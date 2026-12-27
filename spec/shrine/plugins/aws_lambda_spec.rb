@@ -250,6 +250,16 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           end
         end
 
+        context 'when the application assigns file data with a signing key as a hash' do
+          it 'removes the key from the attachment and keeps the hash of the application' do
+            cached_data['metadata'].freeze
+            user.avatar_attacher.assign(cached_data)
+
+            expect(user.avatar.metadata).to eql('filename' => 'aurel.png')
+            expect(cached_data['metadata']).to eql('filename' => 'aurel.png', 'key' => 'big_secret')
+          end
+        end
+
         context 'when the secret is the string "key"' do
           let(:headers) { signed_headers(body, 'key') }
 
