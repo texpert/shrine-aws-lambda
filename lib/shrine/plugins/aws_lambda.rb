@@ -99,7 +99,7 @@ class Shrine
           attacher_name  = context['name']
           attacher       = record.__send__(:"#{attacher_name}_attacher")
 
-          return false unless signature_matched?(attacher, headers, body)
+          return false unless signature_matched?(attacher, headers, body, callback_url(context))
 
           [attacher, result]
         end
@@ -112,7 +112,13 @@ class Shrine
           record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
         end
 
-        def signature_matched?(attacher, headers, body)
+        # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds
+        # it. A function that `lambda_process` started before an upgrade of the gem has no URL in its context.
+        def callback_url(context)
+          context['callback_url'] || Shrine.opts[:callback_url]
+        end
+
+        def signature_matched?(attacher, headers, body, url)
           signing_key = stored_signing_key(attacher)
           return false unless signing_key
 
@@ -122,7 +128,7 @@ class Shrine
 
           signer = build_signer(credential, signing_key, headers['x-amz-security-token'])
           signature = signer.sign_request(http_method: 'PUT',
-                                          url:         Shrine.opts[:callback_url],
+                                          url:         url,
                                           headers:     { 'X-Amz-Date' => headers['X-Amz-Date'] },
                                           body:        body)
           calculated_signature = auth_header_hash(signature.headers['authorization'])['Signature']
@@ -187,7 +193,8 @@ class Shrine
           prepare_assembly(assembly, cached_file, context)
           assembly[:context] = { 'record'       => [record.class.name, record_id],
                                  'name'         => name,
-                                 'shrine_class' => self.class.name }
+                                 'shrine_class' => self.class.name,
+                                 'callback_url' => assembly[:callbackURL] }
           # The result can arrive soon after the invocation, so the record must have the signing key before it.
           set(cached_file)
           atomic_persist(cached_file)

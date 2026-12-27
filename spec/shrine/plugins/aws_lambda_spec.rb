@@ -38,12 +38,11 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   end
 
   # Signs the request as the Lambda function does, with the given secret.
-  def signed_headers(body, secret)
+  def signed_headers(body, secret, url: Shrine.opts[:callback_url])
     signer = Aws::Sigv4::Signer.new(service: 'handler', region: 'us-east-1', access_key_id: 'AKIAI2YBN2CKB6DH77ZQ',
                                     secret_access_key: secret, apply_checksum_header: false)
     date = '20200307T210133Z'
-    signature = signer.sign_request(http_method: 'PUT', url: Shrine.opts[:callback_url],
-                                    headers: { 'X-Amz-Date' => date }, body: body)
+    signature = signer.sign_request(http_method: 'PUT', url: url, headers: { 'X-Amz-Date' => date }, body: body)
 
     { 'X-Amz-Date' => date, 'Authorization' => signature.headers['authorization'] }
   end
@@ -224,6 +223,26 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           it "returns false for #{header.inspect}" do
             expect(Shrine::Attacher.lambda_authorize({ 'Authorization' => header }, body)).to be(false)
           end
+        end
+      end
+
+      context 'when the uploader overrides the callback URL' do
+        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+        let(:body) do
+          { context:  { record: ['User', user.id], name: 'avatar', callback_url: 'https://example.com/other' },
+            original: {} }.to_json
+        end
+
+        before { user.update_column(:avatar_data, cached_data.to_json) }
+
+        it 'accepts a request that is signed for the URL of the context' do
+          headers = signed_headers(body, 'big_secret', url: 'https://example.com/other')
+
+          expect(Shrine::Attacher.lambda_authorize(headers, body)).to be_a(Array)
+        end
+
+        it 'returns false for a request that is signed for the URL of the plugin' do
+          expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'big_secret'), body)).to be(false)
         end
       end
 
@@ -507,6 +526,19 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
         expect(sent_key).to be_a(String)
         expect(saved_key).to eql(sent_key)
+      end
+
+      it 'passes the callback URL that the uploader sets, also in the context' do
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', callbackURL: 'https://example.com/other')
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload['callbackURL']).to eql('https://example.com/other')
+        expect(payload.dig('context', 'callback_url')).to eql('https://example.com/other')
       end
     end
 

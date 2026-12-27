@@ -21,6 +21,7 @@
 - Keep a new attachment that the user stored before `lambda_save` saves the result of the old file. `lambda_save` then returns false [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Return the stored file from the attacher and the record after `lambda_save`, and not the cached file [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Correct the `README.md` example that sets the storages of the assembly: it called a method that does not exist [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Accept the callback request when the uploader overrides `callbackURL` in the assembly, where `lambda_authorize` refused each such request [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Correct the changelog link that the page of the gem on RubyGems shows, and the licence link of `README.md` [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
 
 **Merged pull requests:**
