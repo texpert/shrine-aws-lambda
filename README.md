@@ -28,6 +28,11 @@ The function is invoked to run asynchronously. Function's result will be sent by
 invoking application in a HTTP request's payload. The HTTP request would target a callback URL specified in the 
 Shrine-AWS-Lambda's setup. So, the invoking application must provide a HTTP endpoint (a webhook) to catch the results.
 
+#### Requirements
+
+Shrine-AWS-Lambda needs Ruby 3.3 or later and [Shrine] 3.11 or later. For Ruby 2.7 to 3.2, or for [Shrine] 3.4 to 3.10,
+use the 0.2.1 release.
+
 #### Setup
 
 Add the Shrine-AWS-Lambda gem to the application's Gemfile:
@@ -334,6 +339,26 @@ end
 
 ### Gem Maintenance
 
+#### Development
+
+The `.tool-versions` file pins the Ruby version for [mise] or [asdf]. The `Gemfile.lock` file is in the `git` tree, so
+that each machine installs the same gem versions.
+
+Install the gems:
+
+```bash
+$ bundle install
+```
+
+Run the lint and then the specs before each commit. Run the lint first, because an autocorrection can change the code:
+
+```bash
+$ bundle exec rubocop -A
+$ bundle exec rspec
+```
+
+The specs need no AWS account. They use stubbed AWS responses and an SQLite database in memory.
+
 #### Preparing a release
 
 Merge all the pull requests that should make it into the new release into the `main` branch, then checkout and pull the
@@ -367,8 +392,9 @@ $ gem owner shrine-aws-lambda -a friend@example.com
 
 #### Building a new gem version
 
-Adjust the new gem version number in the `lib/shrine/plugins/lambda/version.rb` file. It is used when building the gem
-by the following command:
+Adjust the new gem version number in the `lib/shrine/plugins/aws_lambda/version.rb` file. Then run `$ bundle install`,
+which writes the new version into the `Gemfile.lock` file, and commit both files. The version is used when building the
+gem by the following command:
 
 ```bash
 $ gem build shrine-aws-lambda.gemspec
@@ -419,9 +445,11 @@ article], which pointed me to use the [Sharp] library for image resizing.
 [AWS Lambda]: https://aws.amazon.com/lambda
 [AWS Lambda permissions]: https://docs.aws.amazon.com/lambda/latest/dg/intro-permission-model.html
 [AWS profiles]: https://docs.aws.amazon.com/cli/latest/userguide/cli-multiple-profiles.html
+[asdf]: https://asdf-vm.com
 [AWS S3]: https://aws.amazon.com/s3/
 [Janko]: https://github.com/janko-m
 [lambda-image-resize]: https://github.com/texpert/lambda-image-resize.js
+[mise]: https://mise.jdx.dev
 [ngrok-wrapper]: https://github.com/texpert/ngrok-wrapper
 [Rails]: http://rubyonrails.org
 [Roda]: http://roda.jeremyevans.net
