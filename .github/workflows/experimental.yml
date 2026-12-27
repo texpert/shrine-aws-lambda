@@ -40,4 +40,4 @@ jobs:
 
       # The specs stub the AWS clients and use an SQLite database in memory.
       - name: Run the specs
-        run: bundle exec rspec
+        run: bin/rspec

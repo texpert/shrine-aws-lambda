@@ -353,8 +353,8 @@ $ bundle install
 Run the lint and then the specs before each commit. Run the lint first, because an autocorrection can change the code:
 
 ```bash
-$ bundle exec rubocop -A
-$ bundle exec rspec
+$ bin/rubocop -A
+$ bin/rspec
 ```
 
 The specs need no AWS account. They use stubbed AWS responses and an SQLite database in memory.
@@ -362,7 +362,7 @@ The specs need no AWS account. They use stubbed AWS responses and an SQLite data
 After a change of the gemspec or of the `Gemfile.lock` file, also look for known vulnerabilities in the gems:
 
 ```bash
-$ bundle exec bundle-audit check --update
+$ bin/bundle-audit check --update
 ```
 
 The `CI` workflow (`.github/workflows/ci.yml`) runs on each pull request and on each push to `main`. It runs the specs

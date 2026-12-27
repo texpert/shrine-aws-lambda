@@ -42,7 +42,7 @@ jobs:
 
       # The specs stub the AWS clients and use an SQLite database in memory.
       - name: Run the specs
-        run: bundle exec rspec
+        run: bin/rspec
 
   lint:
     name: lint
@@ -59,7 +59,7 @@ jobs:
           bundler-cache: true
 
       - name: Lint the code
-        run: bundle exec rubocop
+        run: bin/rubocop
 
   audit:
     name: audit
@@ -77,4 +77,4 @@ jobs:
 
       # `--update` gets the newest list of advisories before the check.
       - name: Look for known vulnerabilities in the gems of Gemfile.lock
-        run: bundle exec bundle-audit check --update
+        run: bin/bundle-audit check --update
