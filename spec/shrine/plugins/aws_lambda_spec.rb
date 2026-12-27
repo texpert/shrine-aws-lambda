@@ -379,6 +379,11 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }
     let(:body) { { context: { record: ['User', user.id], name: 'avatar' }, original: original }.to_json }
+    let(:shrine) do
+      stub_const('JsonUploader', Class.new(Shrine) do
+        def lambda_process_versions(_io, _context) = { function: 'Resize' }
+      end)
+    end
 
     before do
       configure_uploader_class(Shrine)
@@ -397,6 +402,20 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       saved_user = User.find(user.id)
       expect(saved_user.avatar_data).to eql('id' => 'original.png', 'storage' => 'store', 'metadata' => {})
       expect(saved_user.avatar.id).to eql('original.png')
+    end
+
+    it 'sends the derived key to the function and keeps the hash of the column' do
+      client = Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } })
+      allow_any_instance_of(JsonUploader::Attacher).to receive_messages(function_available?: true,
+                                                                        get_upload_options:  nil,
+                                                                        lambda_client:       client)
+
+      Shrine::Attacher.lambda_process('JsonUploader::Attacher', 'User', user.id, :avatar,
+                                      { 'id' => 'cached.png', 'storage' => 'cache' })
+
+      payload = JSON.parse(client.api_requests.last[:params][:payload])
+      expect(payload.dig('attachment', 'metadata', 'key')).to eql(signing_key)
+      expect(User.find(user.id).avatar_data).to eql('id' => 'cached.png', 'storage' => 'cache', 'metadata' => {})
     end
 
     it 'refuses a callback request with a different signing key' do
