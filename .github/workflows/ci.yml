@@ -17,10 +17,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request stops the run of the commit before it. A run on `main` always completes.
+# A new push to a pull request stops the run of the commit before it. Each run on `main` has a group of
+# its own, because GitHub cancels a pending run when a newer run enters its group.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
