@@ -39,9 +39,9 @@ A change of the payload or of the result must agree with the function. Read `ind
 - **Prose.** A reader must understand all prose easily. Write short sentences in the active voice, in British English, with plain words. This applies to code comments, commit messages, PR titles and descriptions, spec descriptions and Markdown files.
 - **Changelog.** A PR that changes the behaviour or the requirements of the gem adds its entry to the `Unreleased` section of `CHANGELOG.md`. You write that entry in the PR (`README.md`, "Changelog"). `github_changelog_generator` is only a fallback. It writes the whole file again from the merged PRs, so it replaces the entries that the PRs added.
 
-## Checks before a push
+## Checks before a commit
 
-Run the checks in this order when the branch touches a code file. A code file is any file except a Markdown file.
+Run the checks in this order before each commit that touches a code file. A code file is any file except a Markdown file. A commit of Markdown files only needs no check, although `README.md` asks for the checks before each commit.
 
 | Check | Command |
 |---|---|
