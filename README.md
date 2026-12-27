@@ -359,16 +359,47 @@ $ bundle exec rspec
 
 The specs need no AWS account. They use stubbed AWS responses and an SQLite database in memory.
 
+#### Changelog
+
+A pull request that changes the behaviour or the requirements of the gem also adds its entry to the `CHANGELOG.md` file.
+The author of the pull request writes the entry, whether a person or an AI agent. The entry goes into the `Unreleased`
+section at the top of the file, under one of the headings
+`**Breaking changes:**`, `**Implemented enhancements:**`, `**Fixed bugs:**` or `**Merged pull requests:**`:
+
+```markdown
+## [Unreleased](https://github.com/texpert/shrine-aws-lambda/tree/HEAD)
+
+[Full Changelog](https://github.com/texpert/shrine-aws-lambda/compare/v0.2.1...HEAD)
+
+**Fixed bugs:**
+
+- A short description of the change [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
+```
+
 #### Preparing a release
 
 Merge all the pull requests that should make it into the new release into the `main` branch, then checkout and pull the
-branch and run the `github_changelog_generator`, specifying the new version as a `--future-release` command line 
-parameter:
+branch:
 
 ```bash
 $ git checkout main
 $ git pull
+```
 
+In the `CHANGELOG.md` file, change the heading and the link of the `Unreleased` section into those of the new version,
+with the date of the release:
+
+```markdown
+## [v0.1.1](https://github.com/texpert/shrine-aws-lambda/tree/v0.1.1) (2022-07-03)
+
+[Full Changelog](https://github.com/texpert/shrine-aws-lambda/compare/v0.1.0...v0.1.1)
+```
+
+The `github_changelog_generator` is only a fallback, for a release whose entries are missing from the `CHANGELOG.md`
+file. It writes the whole file again from the titles and the labels of the merged pull requests, so it replaces the
+entries that the pull requests added. Specify the new version as a `--future-release` command line parameter:
+
+```bash
 $ github_changelog_generator -u texpert -p shrine-aws-lambda --future-release v0.1.1
 ```
 
