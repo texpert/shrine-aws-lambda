@@ -202,6 +202,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       context 'when signature in received headers does not match locally computed AWS signature' do
         it 'returns false' do
+          user.update_column(:avatar_data, cached_data.to_json)
+
           allow_any_instance_of(Aws::Sigv4::Signer).to receive(:sign_request).and_return(signature)
 
           allow(signature).to receive(:headers).and_return('authorization' => headers['Authorization'].chop)
@@ -335,6 +337,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           expect(saved_avatar).to be_a(Shrine::UploadedFile)
           expect(saved_avatar.id).to eql(original['id'])
           expect(saved_avatar.storage_key).to be(:store)
+          expect(saved_avatar.metadata).to eql(metadata)
+        end
+      end
+
+      context 'when the result is the file data itself' do
+        it 'stores this data, without the signing key' do
+          user.avatar_attacher.lambda_save(original)
+
+          expect(saved_avatar.id).to eql(original['id'])
           expect(saved_avatar.metadata).to eql(metadata)
         end
       end
