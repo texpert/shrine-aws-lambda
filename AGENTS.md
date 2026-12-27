@@ -43,7 +43,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 
 ## Checks before a commit
 
-Run the checks in this order before each commit that touches a code file. A code file is any file except a Markdown file. A commit of Markdown files only needs no check, although `README.md` asks for the checks before each commit.
+Run the checks in this order before each commit that touches a code file. A code file is any file except a Markdown file. A commit that changes only Markdown files needs no check, although `README.md` asks for the checks before each commit.
 
 | Check | Command |
 |---|---|
