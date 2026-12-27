@@ -1,5 +1,5 @@
 # Runs on: each pull request, and each push to `main`.
-# Checks:  `CI / test (Ruby <version>)` and `CI / lint`.
+# Checks:  `CI / test (Ruby <version>)`, `CI / lint` and `CI / audit`.
 #
 # `Gemfile.lock` is in the git tree. Thus `bundler-cache: true` installs the same gem versions in each
 # job, and keeps them in a cache.
@@ -60,3 +60,21 @@ jobs:
 
       - name: Lint the code
         run: bundle exec rubocop
+
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: .tool-versions
+          bundler-cache: true
+
+      # `--update` gets the newest list of advisories before the check.
+      - name: Look for known vulnerabilities in the gems of Gemfile.lock
+        run: bundle exec bundle-audit check --update

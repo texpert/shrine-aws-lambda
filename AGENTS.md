@@ -46,7 +46,7 @@ A change of the payload or of the result must agree with the function. Read `ind
 
 Run the checks in this order before each commit that touches a code file. A code file is any file except a Markdown file.
 
-`README.md` asks for both checks before each commit, but some commits need fewer checks:
+`README.md` asks for the lint and the specs before each commit, but some commits need fewer checks:
 
 - A commit that changes only Markdown files needs no check.
 - A commit that changes only code comments needs the lint alone. A magic comment, such as `# frozen_string_literal: true`, is code.
@@ -58,8 +58,9 @@ A commit that changes a mix of code comments, spec descriptions and Markdown fil
 |---|---|
 | lint | `bundle exec rubocop -A`, on the whole repository, before the specs |
 | specs | `bundle exec rspec`, on the whole suite |
+| audit | `bundle exec bundle-audit check --update`, only for a commit that changes the gemspec or `Gemfile.lock` |
 
-The gem has no `bin/` folder, so each command starts with `bundle exec`. The suite has one spec file and runs in a few seconds, so each spec run takes all of it. The gem has no other check.
+The gem has no `bin/` folder, so each command starts with `bundle exec`. The suite has one spec file and runs in a few seconds, so each spec run takes all of it. The audit compares the gem versions of `Gemfile.lock` with the known advisories, and it needs network access. The gem has no other check.
 
 ## Known problems
 
@@ -67,10 +68,11 @@ This section lists only the problems that make a check fail on an unchanged `mai
 
 ## CI
 
-The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull request and on each push to `main`. It has two jobs:
+The suite workflow is `CI` (`.github/workflows/ci.yml`), which runs on each pull request and on each push to `main`. It has three jobs:
 
 - `test` runs `bundle exec rspec` on Ruby 3.3, 3.4, 4.0 and 4.1. Each Ruby version has a job of its own, with the name `test (Ruby <version>)`.
 - `lint` runs `bundle exec rubocop`, without the `-A` flag, on the Ruby of `.tool-versions`.
+- `audit` runs `bundle exec bundle-audit check --update` on the Ruby of `.tool-versions`. A new advisory can thus fail this job on a commit that changes no gem version.
 
 The workflow `Test upcoming versions` (`.github/workflows/experimental.yml`) runs on the same events. Its job `test (Ruby head)` runs `bundle exec rspec` on `head`, the development version of Ruby. It is not a suite workflow: its failure stops no merge and no release. When it fails, tell the user, and find whether the cause is in the gem, in a dependency or in Ruby.
 

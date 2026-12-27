@@ -359,8 +359,14 @@ $ bundle exec rspec
 
 The specs need no AWS account. They use stubbed AWS responses and an SQLite database in memory.
 
+After a change of the gemspec or of the `Gemfile.lock` file, also look for known vulnerabilities in the gems:
+
+```bash
+$ bundle exec bundle-audit check --update
+```
+
 The `CI` workflow (`.github/workflows/ci.yml`) runs on each pull request and on each push to `main`. It runs the specs
-on Ruby 3.3, 3.4, 4.0 and 4.1, and the lint.
+on Ruby 3.3, 3.4, 4.0 and 4.1, the lint and the audit of the gems.
 
 The `Test upcoming versions` workflow (`.github/workflows/experimental.yml`) runs the specs on the development version
 of Ruby. Its failure shows a possible problem with the next Ruby release. It does not fail the `CI` workflow.

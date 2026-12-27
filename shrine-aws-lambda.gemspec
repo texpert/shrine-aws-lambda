@@ -31,6 +31,7 @@ Gem::Specification.new do |gem|
   gem.add_dependency 'shrine', '~> 3.11'
 
   gem.add_development_dependency 'activerecord', '>= 8.0'
+  gem.add_development_dependency 'bundler-audit'
   gem.add_development_dependency 'dotenv'
   gem.add_development_dependency 'github_changelog_generator'
   gem.add_development_dependency 'json', '< 3.0.0'
