@@ -15,6 +15,7 @@
 - Refuse a Lambda callback request with no `Authorization` header or a malformed one, where `lambda_authorize` raised an error [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Store only the file data of the original file when the Lambda result has no versions [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Store the other versions when the Lambda function could not make one of them [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Save the signing key in the record before the invocation of the Lambda function, so that a fast callback request finds it. Remove a database transaction around `lambda_process` from your background job [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Correct the changelog link that the page of the gem on RubyGems shows, and the licence link of `README.md` [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
 
 **Merged pull requests:**

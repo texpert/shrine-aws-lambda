@@ -330,12 +330,14 @@ Then the job file should be implemented:
 
 class LambdaPromoteJob < Que::Job
   def run(...)
-    ActiveRecord::Base.transaction do
-     Shrine::Attacher.lambda_process(...)
-    end
+    Shrine::Attacher.lambda_process(...)
   end
 end
 ```
+
+Do not call `lambda_process` in a database transaction. The method saves the signing key in the record and then invokes
+the function. The callback request can arrive before a transaction ends, and the application then refuses it, because it
+cannot read the key yet.
 
 ### Gem Maintenance
 

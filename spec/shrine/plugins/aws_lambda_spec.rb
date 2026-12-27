@@ -329,6 +329,31 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    describe '#lambda_process, at the invocation of the function' do
+      let(:aws_lambda_client) { Aws::Lambda::Client.new(stub_responses: true) }
+
+      before do
+        allow_any_instance_of(LambdaUploader::Attacher).to receive_messages(function_available?: true,
+                                                                            get_upload_options:  nil,
+                                                                            lambda_client:       aws_lambda_client)
+      end
+
+      it 'has already saved the signing key that the function receives' do
+        sent_key = saved_key = nil
+        aws_lambda_client.stub_responses(:invoke, lambda { |request|
+          sent_key  = JSON.parse(request.params[:payload]).dig('attachment', 'metadata', 'key')
+          saved_key = JSON.parse(User.find(user.id).avatar_data).dig('metadata', 'key')
+          { status_code: 202 }
+        })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        expect(sent_key).to be_a(String)
+        expect(saved_key).to eql(sent_key)
+      end
+    end
+
     describe '#lambda_save' do
       let(:context) { { 'record' => ['User', 1], 'name' => 'avatar', 'shrine_class' => 'LambdaUploader::Attacher' } }
       let(:metadata) { { 'size' => 64_684, 'filename' => 'aurel.png', 'mime_type' => 'image/png' } }

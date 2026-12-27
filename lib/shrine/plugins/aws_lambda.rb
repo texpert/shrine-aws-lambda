@@ -158,7 +158,8 @@ class Shrine
         # first checking if the specified Lambda function is available (raising an error if not).
         #
         # Generates a random key, stores the key into the cached file metadata, and passes the key to the Lambda
-        # function for signing the request.
+        # function for signing the request. The record is saved with the key before the invocation. Do not call this
+        # method in a database transaction: the callback request cannot read the key before the transaction ends.
         #
         # Stores the DB record class and name, attacher data atribute and uploader class names, into the context
         # attribute of the Lambda function invokation payload. Also stores the cached file hash object and the
@@ -180,13 +181,14 @@ class Shrine
           assembly[:context] = { 'record'       => [record.class.name, record.id],
                                  'name'         => name,
                                  'shrine_class' => self.class.name }
+          # The result can arrive soon after the invocation, so the record must have the signing key before it.
+          set(cached_file)
+          atomic_persist(cached_file)
+
           response = lambda_client.invoke(function_name:   function,
                                           invocation_type: 'Event',
                                           payload:         assembly.to_json)
           raise Error, "#{response.function_error}: #{response.payload.read}" if response.function_error
-
-          set(cached_file)
-          atomic_persist(cached_file)
         end
 
         # Receives the `result` hash after Lambda request was authorized. The result could contain an array of
