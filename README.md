@@ -361,7 +361,7 @@ The specs need no AWS account. They use stubbed AWS responses and an SQLite data
 
 #### Changelog
 
-A pull request that changes the behaviour or the requirements of the gem also adds its entry to the `CHANGELOG.md` file.
+Each pull request adds its entry to the `CHANGELOG.md` file. Only the pull request of a release has no entry of its own.
 The author of the pull request writes the entry, whether a person or an AI agent. The entry goes into the `Unreleased`
 section at the top of the file, under one of the headings
 `**Breaking changes:**`, `**Implemented enhancements:**`, `**Fixed bugs:**` or `**Merged pull requests:**`:
@@ -376,23 +376,48 @@ section at the top of the file, under one of the headings
 - A short description of the change [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
 ```
 
+After a release, the file has no `Unreleased` section. The next pull request with an entry adds the section again, with
+the version of the last release in the `Full Changelog` link. If a pull request was open during the release, move its
+entry into the new `Unreleased` section before the merge. If not, the entry stays in the section of the released version.
+
+Dependabot cannot write an entry. The pull request of a release thus adds the entries of the Dependabot pull requests, as
+the next section describes.
+
 #### Preparing a release
 
 Merge all the pull requests that should make it into the new release into the `main` branch, then checkout and pull the
-branch:
+branch. Create a branch for the release:
 
 ```bash
 $ git checkout main
 $ git pull
+$ git checkout -b release/v0.1.1
 ```
 
+Write the new version number into the `lib/shrine/plugins/aws_lambda/version.rb` file. Then run `$ bundle install`,
+which writes the new version into the `Gemfile.lock` file.
+
 In the `CHANGELOG.md` file, change the heading and the link of the `Unreleased` section into those of the new version,
-with the date of the release:
+with the date of the release. If the file has no `Unreleased` section, add the section of the new version:
 
 ```markdown
 ## [v0.1.1](https://github.com/texpert/shrine-aws-lambda/tree/v0.1.1) (2022-07-03)
 
 [Full Changelog](https://github.com/texpert/shrine-aws-lambda/compare/v0.1.0...v0.1.1)
+```
+
+Then list the Dependabot pull requests that were merged since the last release. Give the date of that release to the
+command:
+
+```bash
+$ gh pr list --repo texpert/shrine-aws-lambda --state merged --author app/dependabot --search 'merged:>=2022-06-01' --limit 100
+```
+
+Add an entry for each of them to the section of the new version, under the `**Merged pull requests:**` heading. Omit a
+pull request that already has an entry under the last release:
+
+```markdown
+- Bump rubocop from 1.92.0 to 1.93.0 [\#8](https://github.com/texpert/shrine-aws-lambda/pull/8) ([dependabot[bot]](https://github.com/apps/dependabot))
 ```
 
 The `github_changelog_generator` is only a fallback, for a release whose entries are missing from the `CHANGELOG.md`
@@ -403,13 +428,18 @@ entries that the pull requests added. Specify the new version as a `--future-rel
 $ github_changelog_generator -u texpert -p shrine-aws-lambda --future-release v0.1.1
 ```
 
-Then add the changes to `git`, commit and push the `Preparing the new release` commit directly into the `main` branch:
+Then commit the changes, push the branch and open a pull request for the release:
 
 ```bash
 $ git add .
 $ git commit -m 'Preparing the new v0.1.1 release'
-$ git push
+$ git push -u origin release/v0.1.1
 ```
+
+Give the pull request the label `release`. The `github_changelog_generator` leaves a pull request with this label out of
+the changelog.
+
+Build and publish the gem only after the merge of this pull request.
 
 #### RubyGems credentials
 
@@ -423,11 +453,11 @@ $ gem owner shrine-aws-lambda -a friend@example.com
 
 #### Building a new gem version
 
-Adjust the new gem version number in the `lib/shrine/plugins/aws_lambda/version.rb` file. Then run `$ bundle install`,
-which writes the new version into the `Gemfile.lock` file, and commit both files. The version is used when building the
-gem by the following command:
+The pull request of the release sets the version of the gem. After its merge, build the gem from the `main` branch:
 
 ```bash
+$ git checkout main
+$ git pull
 $ gem build shrine-aws-lambda.gemspec
 ```
 

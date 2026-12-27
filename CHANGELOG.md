@@ -8,6 +8,10 @@
 
 - The gem needs Ruby 3.3 or later and Shrine 3.11 or later [\#6](https://github.com/texpert/shrine-aws-lambda/pull/6) ([texpert](https://github.com/texpert))
 
+**Merged pull requests:**
+
+- Add `AGENTS.md` with the rules for coding agents, and prepare a release in a pull request [\#7](https://github.com/texpert/shrine-aws-lambda/pull/7) ([texpert](https://github.com/texpert))
+
 ## [v0.2.1](https://github.com/texpert/shrine-aws-lambda/tree/v0.2.1) (2023-05-15)
 
 [Full Changelog](https://github.com/texpert/shrine-aws-lambda/compare/v0.2.0...v0.2.1)
