@@ -216,7 +216,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         before { user.update_column(:avatar_data, cached_data.to_json) }
 
         [nil, '', 'Bearer token', 'AWS4-HMAC-SHA256 Credential=AKIAI2YBN2CKB6DH77ZQ, Signature=693c6c62',
-         'AWS4-HMAC-SHA256 Credential=AKIAI2YBN2CKB6DH77ZQ//us-east-1/handler/aws4_request'].each do |header|
+         'AWS4-HMAC-SHA256 Credential=AKIAI2YBN2CKB6DH77ZQ//us-east-1/handler/aws4_request',
+         'AWS4-HMAC-SHA256 Credential=AKIAI2YBN2CKB6DH77ZQ/20200307/us-east-1/handler/aws4_request'].each do |header|
           it "returns false for #{header.inspect}" do
             expect(Shrine::Attacher.lambda_authorize({ 'Authorization' => header }, body)).to be(false)
           end

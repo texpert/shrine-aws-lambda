@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'aws-sdk-lambda'
+require 'openssl'
 require 'shrine'
 
 class Shrine
@@ -121,7 +122,8 @@ class Shrine
                                           body:        body)
           calculated_signature = auth_header_hash(signature.headers['authorization'])['Signature']
 
-          incoming_auth_header['Signature'] == calculated_signature
+          # The time of this comparison does not depend on the number of equal bytes.
+          OpenSSL.secure_compare(incoming_auth_header['Signature'].to_s, calculated_signature)
         end
 
         # The attacher's record has a signing key only between the Lambda function invocation and the saving of
