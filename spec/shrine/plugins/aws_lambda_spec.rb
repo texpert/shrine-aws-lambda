@@ -355,6 +355,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
             end
           end
         end
+
+        # Only the test of the encoding of the body refuses this request: its context is valid.
+        context 'when the result has a byte that is not valid UTF-8' do
+          it 'returns false' do
+            body = { context: lambda_context('User', user.id, cached_data['id']), original: { id: 'FILE' } }.to_json
+            binary_body = body.b.sub('FILE'.b, "\xFF".b)
+            headers = signed_headers(binary_body, signing_key(binary_body))
+
+            expect(Shrine::Attacher.lambda_authorize(headers, binary_body)).to be(false)
+          end
+        end
       end
 
       context 'when a value of the context is not valid UTF-8' do
