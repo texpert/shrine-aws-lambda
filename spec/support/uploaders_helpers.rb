@@ -15,6 +15,8 @@ module UploadersHelpers
     Shrine.storages[:store] = s3(bucket: 'store')
     Shrine.storages[:cache] = s3(bucket: 'cache')
     Shrine.opts[:lambda_function_list] = ['ImageResizeOnDemand']
+    # `lambda_process` reads the default callback URL from the options of `Shrine`, also for another uploader class.
+    Shrine.opts[:callback_url] = uploader.opts[:callback_url]
     uploader.storages[:store] = s3(bucket: 'store')
     uploader.storages[:cache] = s3(bucket: 'cache')
 
