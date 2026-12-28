@@ -338,11 +338,18 @@ class Shrine
           data
         end
 
-        # Shrine must be able to load the data that the record gets. The error comes before the save, so the record
-        # keeps its cached file.
+        # The attacher of the record must be able to load the data that the record gets. The error comes before the
+        # save, so the record keeps its cached file.
+        #
+        # The method loads the data as the attacher does, and not as the uploader does. With the option
+        # `versions_compatibility` of the `derivatives` plugin, only the attacher can load a hash of versions.
         def check_file_data(data)
-          file = uploaded_file(data)
-          raise Error, 'The Lambda result has no file data!' if file.respond_to?(:empty?) && file.empty?
+          loaded = self.class.from_data(data)
+          files = [loaded.file]
+          files << loaded.derivatives if loaded.respond_to?(:derivatives)
+          return unless files.compact.all? { |file| file.respond_to?(:empty?) && file.empty? }
+
+          raise Error, 'The Lambda result has no file data!'
         end
 
         def lambda_default_values

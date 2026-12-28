@@ -578,6 +578,43 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
+  describe 'an uploader with the derivatives plugin and the versions_compatibility option' do
+    let(:shrine) do
+      stub_const('DerivativesUploader', Class.new(Shrine) { plugin :derivatives, versions_compatibility: true })
+    end
+    let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => {} } }
+    let(:size40) { { 'id' => 'size40.png', 'storage' => 'store', 'metadata' => {} } }
+    let(:attacher) { User.find(user.id).avatar_attacher }
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.include shrine.attachment(:avatar)
+      user.save!
+      user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: {} }.to_json)
+    end
+
+    after { ActiveRecord::Base.remove_connection }
+
+    it 'stores a result with versions, which the attacher loads as the file and its derivatives' do
+      expect(attacher.lambda_save('versions' => [{ 'size40' => size40 }, { 'original' => original }])).to be(true)
+
+      saved_attacher = User.find(user.id).avatar_attacher
+      expect(saved_attacher.file.id).to eql('original.png')
+      expect(saved_attacher.derivatives.keys).to eql([:size40])
+    end
+
+    it 'stores a result with versions and no original file, which the attacher loads as derivatives' do
+      expect(attacher.lambda_save('versions' => [{ 'size40' => size40 }])).to be(true)
+
+      expect(User.find(user.id).avatar_attacher.derivatives.keys).to eql([:size40])
+    end
+
+    it 'raises an error for a result with no file data, and keeps the cached file in the record' do
+      expect { attacher.lambda_save('context' => {}) }.to raise_error(Shrine::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
+    end
+  end
+
   describe 'a Sequel record in an application without Active Record' do
     let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }
