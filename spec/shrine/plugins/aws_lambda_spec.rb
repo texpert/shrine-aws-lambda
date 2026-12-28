@@ -590,6 +590,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           end
         end
 
+        context 'when the record holds a file with the same id in another storage' do
+          it 'returns false' do
+            user.update_column(:avatar_data, cached_data.merge('storage' => 'store').to_json)
+
+            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key), body)).to be(false)
+          end
+        end
+
         context 'when the record holds another file than the function got' do
           it 'returns false' do
             user.update_column(:avatar_data, cached_data.to_json)
