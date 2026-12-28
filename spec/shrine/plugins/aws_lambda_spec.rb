@@ -637,6 +637,36 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
+  describe 'an attacher class whose initializer needs an option of the attachment' do
+    let(:shrine) do
+      stub_const('FolderUploader', Class.new(Shrine)).tap do |uploader|
+        uploader::Attacher.class_eval do
+          def initialize(folder:, **)
+            @folder = folder
+            super(**)
+          end
+        end
+      end
+    end
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.include shrine::Attachment(:avatar, folder: 'docs')
+      user.save!
+      user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: {} }.to_json)
+    end
+
+    after { ActiveRecord::Base.remove_connection }
+
+    it 'stores the result' do
+      attacher = User.find(user.id).avatar_attacher
+      original = { 'id' => 'original.png', 'storage' => 'store', 'metadata' => {} }
+
+      expect(attacher.lambda_save('original' => original)).to be(true)
+      expect(User.find(user.id).avatar.id).to eql('original.png')
+    end
+  end
+
   describe 'a Sequel record in an application without Active Record' do
     let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }

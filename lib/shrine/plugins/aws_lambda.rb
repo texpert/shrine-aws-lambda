@@ -347,8 +347,12 @@ class Shrine
         #
         # The method loads the data as the attacher does, and not as the uploader does. With the option
         # `versions_compatibility` of the `derivatives` plugin, only the attacher can load a hash of versions.
+        #
+        # It loads the data into a copy of the attacher. The copy has the options and the record of the attacher, and
+        # the attacher keeps its file.
         def check_file_data(data)
-          loaded = self.class.from_data(data)
+          loaded = dup
+          loaded.load_data(data)
           files = [loaded.file]
           files << loaded.derivatives if loaded.respond_to?(:derivatives)
           return unless files.compact.all? { |file| file.respond_to?(:empty?) && file.empty? }
