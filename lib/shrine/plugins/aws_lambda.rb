@@ -43,7 +43,8 @@ class Shrine
           option = settings.delete(key)
           uploader.opts[key] = option unless option.nil?
         end
-        # The key derivation raises `TypeError` for a secret of another class, in each job and in each callback.
+        # The plugin accepts only a `String` as the secret. For a value such as a `Symbol` or a number, the key
+        # derivation raises `TypeError` in each job and in each callback.
         secret = uploader.opts[:signing_secret]
         raise Error, 'The :signing_secret option of the Lambda plugin must be a String' unless secret.is_a?(String)
 
@@ -262,9 +263,9 @@ class Shrine
           binary(header).to_s.split(/ |, |=/).drop(1).each_slice(2).select { |pair| pair.size == 2 }.to_h
         end
 
-        # A header value of a request that is not authorised yet can have each byte and each encoding. As a binary
-        # `String`, the value raises no encoding error in a split or in the signer, which joins it with ASCII text and
-        # with the other header values.
+        # A header value of a request that is not authorised yet can have any byte and any encoding. The plugin
+        # splits the value, and the signer joins it with ASCII text and with the other header values. A binary
+        # `String` raises no encoding error in these two steps.
         # @return [String, nil] a binary copy of the header value, or nil if the request has no such header
         def binary(value)
           value&.to_s&.b
@@ -417,7 +418,8 @@ class Shrine
           raise Error, "The file data of the Lambda result is not valid (#{e.class})", e.backtrace, cause: nil
         end
 
-        # The `versions` and the `derivatives` plugins load a hash or an array, which can hold more of them and no file.
+        # The `versions` and the `derivatives` plugins load a hash or an array. Such an object can hold other hashes
+        # and arrays, and it can hold no file.
         #
         # An application can define methods in its attacher class. The `lambda_` prefix of the name makes a clash with
         # such a method less likely. After a clash, the method of the application replaces this one.

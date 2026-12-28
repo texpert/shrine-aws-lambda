@@ -77,7 +77,7 @@ and will store the list into the `Shrine.opts[:lambda_function_list]` for furthe
 
 The `:signing_secret` parameter is a long random value that only the application knows. The plugin derives from it the
 key that the Lambda function signs its request with, so the record does not hold this key. The plugin raises an error
-when the value is empty. The job that calls `lambda_process` and the endpoint that receives the request must use the
+when the value is empty or not a `String`. The job that calls `lambda_process` and the endpoint that receives the request must use the
 same value. When the value changes, the application refuses the result of each function that already runs.
 
 A [Rails] application can derive the value from its `secret_key_base`:
@@ -95,8 +95,8 @@ It can also keep a value of its own in its credentials, which `bin/rails secret`
 By default, Shrine-AWS-Lambda is using the S3 bucket named `:cache` for retrieving the original file, and the `:store` 
 named S3 bucket for storing the resulting files.
 
-Shrine-AWS-Lambda saves the records through the `activerecord` or the `sequel` plugin of [Shrine], so one of them must be
-included into the Shrine's initializer.
+Shrine-AWS-Lambda saves the records through the `activerecord` or the `sequel` plugin of [Shrine], so load one of them in
+the Shrine initializer.
 
 Shrine-AWS-Lambda uses the [Shrine backgrounding plugin] for asynchronous operation, so this plugin should be also 
 included into the Shrine's initializer.
@@ -194,7 +194,7 @@ catching the Lambda callback requests.
 
 Shrine-AWS-Lambda works in such a way that an "assembly" should be created in the `LambdaUploader`, which contains all 
 the information about how the file should be processed. The plugin derives a signing key from the `:signing_secret`,
-the record, the attachment name and the cached file. The key is appended to the assembly, in the cached file metadata.
+the record, the attachment name and the cached file. The plugin adds the key to the assembly, in the metadata of the cached file.
 The Lambda function signs its requests to the `:callback_url` with this key and with the AWS `:access_key_id` of its own
 credentials. The record does not hold the key.
 
@@ -213,10 +213,10 @@ error and starts no function.
 The request should be intercepted by an endpoint at this URL, and its payload transferred to the 
 `lambda_save` method on successful request authorization. 
 
-The authorisation is calculating the HTTP request signature using the signing key and the AWS Lambda function's
-`:access_key_id` received in the request `Authorization` header. The plugin derives the key again, from the context that
-the function returns with its result. Then, the calculated signature is compared to the received in the same
-`Authorization` header AWS Lambda signature. Only after this check, the plugin reads the record that the context names.
+To authorise the request, the plugin derives the key again, from the context that the function returns with its
+result. It calculates the signature of the request with this key and with the `:access_key_id` of the function, which
+the `Authorization` header of the request holds. Then it compares this signature with the signature in the same
+header. Only after this check, the plugin reads the record that the context names.
 It refuses the request if the record no longer holds the file that the function got.
 
 A Lambda function of your own must return the context of its payload with its result. The plugin needs the attributes
@@ -341,7 +341,8 @@ Any S3 buckets could be specified, as long as the buckets are defined in the Shr
 
 #### Webhook
 
-An endpoint at the `:callback_url` should be implemented to catch the [AWS Lambda] processing results, authorise, and save them. 
+Implement an endpoint at the `:callback_url`. It receives the result of the [AWS Lambda] function, authorises the
+request and saves the result.
 Here is an example of a [Roda] endpoint:
 
 ```ruby

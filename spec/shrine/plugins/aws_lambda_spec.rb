@@ -591,7 +591,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
-      context 'when the request has a correct AWS signature' do
+      context 'when the request has a well-formed AWS signature' do
         let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
 
         context 'when the secret is the key that the plugin derives for the attachment' do
@@ -1130,7 +1130,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     after { ActiveRecord::Base.remove_connection }
 
     describe '#lambda_process' do
-      it 'invokes the lambda function and saves file storage info and metadata into the DB model' do
+      it 'invokes the lambda function, and the record keeps the cached file with its metadata' do
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
 
         allow_any_instance_of(Shrine::Plugins::AwsLambda::AttacherMethods)
