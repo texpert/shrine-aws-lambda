@@ -256,28 +256,55 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
-      context 'when the body does not have the format of a Lambda result' do
-        ['', 'text', '[]', '{}', '{"context":[]}', '{"context":{"name":"avatar"}}',
-         '{"context":{"name":"avatar","record":["User"]}}', '{"context":{"name":"avatar","record":[1,1]}}',
-         '{"context":{"record":["User",1]}}', '{"context":{"name":"avatar","record":["User",1]}}',
-         '{"context":{"name":"avatar","record":["User",1],"file":["cache"]}}',
-         '{"context":{"name":"avatar","record":["User",1],"file":["cache",1]}}',
-         '{"context":{"name":"avatar","record":["User",1],"file":["cache","a.png"]}}',
-         '{"context":{"name":"avatar","record":["User",1],"file":["cache","a.png"],"callback_url":"not a URL"}}']
-          .each do |malformed_body|
+      context 'when the body has no context' do
+        ['', 'text', '[]', '{}', '{"context":[]}'].each do |malformed_body|
           it "returns false for #{malformed_body.inspect}" do
-            user.update_column(:avatar_data, cached_data.to_json)
-
             expect(Shrine::Attacher.lambda_authorize(headers, malformed_body)).to be(false)
           end
         end
       end
 
-      context 'when the class name or the attachment name of the context is not valid UTF-8' do
-        ["{\"context\":{\"name\":\"avatar\",\"record\":[\"\xFF\",1]}}".b,
-         "{\"context\":{\"name\":\"av\xFF\",\"record\":[\"User\",1]}}".b].each do |binary_body|
-          it "returns false for #{binary_body.inspect}" do
-            user.update_column(:avatar_data, cached_data.to_json)
+      # Each request has one defect and the signature of its own context, so only the check of that defect refuses it.
+      context 'when the context of a correctly signed request has one defect' do
+        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+
+        before { user.update_column(:avatar_data, cached_data.to_json) }
+
+        { 'a name that is not a String'       => { name: 1 },
+          'no name'                           => { name: nil },
+          'a record that is not a pair'       => { record: ['User'] },
+          'a class name that is not a String' => { record: [1, 1] },
+          'a file that is not a pair'         => { file: ['cache'] },
+          'a file id that is not a String'    => { file: ['cache', 1] },
+          'a callback URL that is not HTTP'   => { callback_url: 'ftp://example.com/lambda' },
+          'a callback URL with no host'       => { callback_url: 'http:/lambda' } }.each do |defect, change|
+          it "returns false for #{defect}" do
+            body = { context: lambda_context('User', user.id, cached_data['id'], **change), original: {} }.to_json
+
+            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be(false)
+          end
+        end
+
+        # The signer of the spec cannot sign for these values, so the request has the signature for another URL.
+        [nil, 'not a URL', 'mailto:a@example.com'].each do |url|
+          it "returns false for the callback URL #{url.inspect}" do
+            context = lambda_context('User', user.id, cached_data['id'], callback_url: url)
+            body = { context: context, original: {} }.to_json
+            headers = signed_headers(body, signing_key(body), url: 'https://example.com/lambda')
+
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+          end
+        end
+      end
+
+      context 'when a value of the context is not valid UTF-8' do
+        let(:body) { { context: lambda_context('User', 1, 'a.png'), original: {} }.to_json }
+
+        { 'the class name'      => ['"User"', "\"\xFF\""],
+          'the attachment name' => ['"avatar"', "\"av\xFF\""],
+          'the file id'         => ['"a.png"', "\"\xFF.png\""] }.each do |value, (valid, invalid)|
+          it "returns false when #{value} has the byte FF" do
+            binary_body = body.b.sub(valid.b, invalid.b)
 
             expect(Shrine::Attacher.lambda_authorize(headers, binary_body)).to be(false)
           end
