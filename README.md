@@ -225,7 +225,7 @@ them.
 
 #### Limits
 
-- **One invocation for each cached file of an attachment.** The plugin derives the signing key from the
+- **One invocation at a time for each cached file of an attachment.** The plugin derives the signing key from the
   `:signing_secret`, the record, the attachment name and the cached file. All invocations for the same record,
   attachment name and cached file thus get the same key. The plugin accepts a result of each of them while the record
   holds that cached file. It refuses a result when the record holds another file, for example the stored file of an
