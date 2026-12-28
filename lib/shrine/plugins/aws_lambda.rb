@@ -88,9 +88,9 @@ class Shrine
           attacher
         end
 
-        # Parses the payload of the Lambda request to the callback URL. Derives the signing key from the
-        # `signing_secret` option and from the context of the request, and uses it for calculating the signature of
-        # the received from Lambda request. Then it compares the calculated and received signatures.
+        # Parses the body of the request that the Lambda function sends to the callback URL. Derives the signing key
+        # from the `signing_secret` option and from the context of the request. Calculates the signature of the
+        # request with this key, and compares it with the signature that the request has.
         #
         # Only after this check, it reads the class and the record that the context names, and loads the Shrine
         # Attacher. A request with a wrong signature thus reads no constant and no record.
@@ -244,9 +244,9 @@ class Shrine
         # signing the request. The key goes into the metadata of the cached file in the payload only: the record does
         # not get it, and this method does not save the record.
         #
-        # Stores the class name and the primary key of the DB record, the attachment name, the storage and the id of
-        # the cached file, the attacher class name and the callback URL into the context attribute of the Lambda
-        # function invocation payload. Also stores the cached file hash object and the generated path into the payload.
+        # The `context` attribute of the payload holds the class name and the primary key of the DB record, and the
+        # attachment name. It also holds the storage and the id of the cached file, the attacher class name and the
+        # callback URL. The payload also holds the cached file hash object and the generated path.
         #
         # After the AWS Lambda function invocation, a `Shrine::Error` will be raised if the response is containing
         # errors. No more response analysis is performed, because Lambda is invoked asynchronously (note the
@@ -301,8 +301,9 @@ class Shrine
 
         private
 
-        # The function returns the context with its result. The context holds each value of the signing key, so
-        # `lambda_authorize` can check the signature before it reads the record.
+        # The function returns the context with its result. The plugin derives the signing key from the record, the
+        # attachment name and the file that the context names. `lambda_authorize` can thus check the signature before
+        # it reads the record.
         def lambda_context(cached_file, callback_url)
           { 'record'       => [record.class.name, record_id],
             'name'         => name.to_s,
