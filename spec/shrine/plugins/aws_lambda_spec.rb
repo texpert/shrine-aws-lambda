@@ -986,6 +986,12 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           expect(saved_avatar.keys).to eql(%i[size40 original])
         end
 
+        it 'stores the versions of a result with no original file' do
+          user.avatar_attacher.lambda_save('context' => context, 'versions' => [{ 'size40' => size40 }])
+
+          expect(saved_avatar.keys).to eql(%i[size40])
+        end
+
         it 'refuses the same callback request after the save' do
           user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: {} }.to_json)
           body = { context:  lambda_context('User', user.id, 'cached.png'),
