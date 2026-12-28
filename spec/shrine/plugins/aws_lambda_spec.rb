@@ -68,11 +68,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       it "sets the received options as uploader's options" do
         expect(shrine.opts).to include(settings)
       end
-
-      it 'set the backgrounding_promote option to uploader' do
-        expect(shrine.opts[:backgrounding_promote].inspect)
-          .to include('lib/shrine/plugins/aws_lambda.rb:')
-      end
     end
 
     context 'when an option with an unknown key is passed' do

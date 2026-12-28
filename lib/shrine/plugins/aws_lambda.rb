@@ -29,8 +29,9 @@ class Shrine
       # The size of the longest callback URL that `lambda_authorize` accepts, in bytes.
       CALLBACK_URL_LIMIT = 2048
 
-      # If promoting was not yet overridden, it is set to automatically trigger
-      # Lambda processing defined in `Shrine#lambda_process`.
+      # Copies each known option into the options of the uploader, and logs each unknown option. The plugin starts no
+      # Lambda function by itself. The application sets a promote block that starts `lambda_process` in a background
+      # job (`README.md`, "Backgrounding").
       def self.configure(uploader, settings = {})
         SETTINGS.each do |key, value|
           # An empty `signing_secret` gives a signing key that a visitor can compute.
@@ -39,8 +40,6 @@ class Shrine
 
           uploader.opts[key] = settings.delete(key) if settings[key]
         end
-
-        uploader.opts[:backgrounding_promote] = proc { lambda_process }
 
         return unless logger
 
@@ -71,7 +70,7 @@ class Shrine
         OpenSSL::HMAC.hexdigest('SHA256', secret, message)
       end
 
-      # It loads the backgrounding plugin, so that it can override promoting.
+      # Loads the backgrounding plugin, so that the application can set a promote block.
       def self.load_dependencies(uploader, _opts = {})
         uploader.plugin :backgrounding
       end
