@@ -721,8 +721,16 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       expect(User.find(user.id).avatar.id).to eql('cached.png')
     end
 
-    # `JSON.parse` gives `Infinity` for the id 1e400. Shrine loads the file, and the column stores null as its id.
-    it 'raises an error for a file id that is not a String, and keeps the cached file in the record' do
+    it 'stores a file whose id is a number, which the record loads again' do
+      attacher = User.find(user.id).avatar_attacher
+      attacher.lambda_save('original' => original.merge('id' => 5))
+
+      expect(User.find(user.id).avatar.id).to be(5)
+    end
+
+    # `JSON.parse` gives `Infinity` for the id 1e400. Without the test of the plugin, Shrine loads the file, and the
+    # column stores null as its id.
+    it 'raises an error for a file id that JSON cannot hold, and keeps the cached file in the record' do
       attacher = User.find(user.id).avatar_attacher
       result = JSON.parse('{"original":{"id":1e400,"storage":"store","metadata":{}}}')
 

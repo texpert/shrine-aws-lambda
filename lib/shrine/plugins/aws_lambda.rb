@@ -303,8 +303,7 @@ class Shrine
         #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
         #   the method does not store it.
         # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
-        #   file, a file whose id is not a `String`, or a value that JSON cannot hold. The record then keeps its
-        #   cached file.
+        #   file or a value that JSON cannot hold. The record then keeps its cached file.
         # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
@@ -370,16 +369,12 @@ class Shrine
         #
         # The function copies the metadata of the cached file, with the signing key, into the original file. Another
         # function can copy it into each file, so the method deletes the key from each file of the copy.
-        #
-        # Shrine also loads a file whose id is not a `String`, for example a number that JSON cannot hold. The record
-        # cannot load such a file again from a `json` column, so the method refuses it.
         # @return [Shrine::Attacher] the copy of the attacher, with the files of the result
         def loaded_result(result)
           loaded = dup
           loaded.load_data(lambda_file_data(result))
           files = uploaded_files([loaded.file, (loaded.derivatives if loaded.respond_to?(:derivatives))])
           raise Error, 'The Lambda result has no file data!' if files.empty?
-          raise Error, 'A file of the Lambda result has no valid id!' unless files.map(&:id).all?(String)
 
           files.each { |file| file.metadata.delete('key') if file.metadata.is_a?(Hash) }
           loaded
