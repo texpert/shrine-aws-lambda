@@ -234,10 +234,13 @@ them.
   when its own record with the same class and primary key holds the same cached file. For example, a copy of the
   database of the other environment holds such records.
 - **The form of the callback URL.** The plugin and the function must sign the same text for the URL, and they write
-  some URLs in different forms. With the [lambda-image-resize] function, use a URL that follows these rules. For
-  another URL, the application can lose each result, and `lambda_process` raises an error only for some of these URLs:
+  some URLs in different forms. For a URL that breaks one of the rules below, the application can lose each result.
+  `lambda_process` raises an error only for some of those URLs. The rules cover the usual forms of a URL, and not
+  each unusual form, so test one upload with each new callback URL. With the [lambda-image-resize] function, use a
+  URL that follows each rule:
   - The scheme and the host are in lower case. The host has no percent escape, and the URL has no default port
     (`:443` for HTTPS, `:80` for HTTP).
+  - The URL has no user name and no password, because the function does not send them.
   - The path has no `//`, no `.` segment, no `..` segment and no `'`.
   - A name or a value of the query holds an ASCII letter, a digit, `-`, `_`, `.` and `~` as they are. It holds each
     other character as a percent escape of its UTF-8 bytes, with upper-case hexadecimal digits, for example `%2B`
