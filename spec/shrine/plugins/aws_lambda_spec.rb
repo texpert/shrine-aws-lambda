@@ -1365,6 +1365,19 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(request[:payload].scan('"callbackURL":').size).to be(1)
       end
 
+      # `to_hash` returns such a hash itself, and `to_h` returns a plain `Hash`.
+      it 'reads the keys of a Hash subclass whose transform_keys returns String keys' do
+        string_keys = Class.new(Hash) { def transform_keys(...) = self.class[super.transform_keys(&:to_s)] }
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(string_keys[function: 'Resize'])
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        expect(aws_lambda_client.api_requests.last[:params][:function_name]).to eql('Resize')
+      end
+
       it 'writes the upload options into the storages that the uploader returns with a String key' do
         storages = { 'cache' => { name: 'other-cache', prefix: nil }, 'store' => { name: 'other-store', prefix: nil } }
         allow_any_instance_of(LambdaUploader)
