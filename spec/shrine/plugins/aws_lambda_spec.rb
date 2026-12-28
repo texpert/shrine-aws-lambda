@@ -1247,11 +1247,11 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       # `lambda_authorize` refuses each request for such a URL, so the application would lose the result.
-      { 'nil'                                 => nil,
-        'a text that is no URL'               => 'not a URL',
-        'a URL that is no HTTP URL'           => 'mailto:a@example.com',
-        'a URL of more than 2,048 bytes'      => "https://example.com/#{'a' * 2029}",
-        'a query that the signer cannot sort' => 'https://example.com/lambda?a=1&&b=2' }.each do |name, url|
+      { 'nil'                                            => nil,
+        'a text that is no URL'                          => 'not a URL',
+        'a URL that is no HTTP URL'                      => 'mailto:a@example.com',
+        'a URL of more than 2,048 bytes'                 => "https://example.com/#{'a' * 2029}",
+        'a URL with a query that the signer cannot sort' => 'https://example.com/lambda?a=1&&b=2' }.each do |name, url|
         it "raises an error and starts no function when the callback URL is #{name}" do
           allow_any_instance_of(LambdaUploader)
             .to receive(:lambda_process_versions).and_return(function: 'Resize', callbackURL: url)
