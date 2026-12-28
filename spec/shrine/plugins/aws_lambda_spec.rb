@@ -744,6 +744,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       expect(User.find(user.id).avatar.id).to eql('cached.png')
     end
 
+    # The uploader has no `derivatives` plugin, so its attacher does not load the derivatives of the result.
+    it 'stores only the id, the storage and the metadata of a file' do
+      attacher = User.find(user.id).avatar_attacher
+      derivatives = { 'size40' => { 'id' => 'size40.png', 'storage' => 'store', 'metadata' => {} } }
+      attacher.lambda_save('original' => original.merge('etag' => 'abc', 'derivatives' => derivatives))
+
+      expect(User.find(user.id).avatar_data).to eql('id' => 'original.png', 'storage' => 'store', 'metadata' => {})
+    end
+
     it 'stores a file whose id is a number, which the record loads again' do
       attacher = User.find(user.id).avatar_attacher
       attacher.lambda_save('original' => original.merge('id' => 5))
@@ -802,6 +811,21 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       saved_attacher = User.find(user.id).avatar_attacher
       expect(saved_attacher.file.id).to eql('original.png')
       expect(saved_attacher.derivatives.keys).to eql([:size40])
+    end
+
+    it 'stores a result with versions in the derivatives format, with the original version as the file' do
+      attacher.lambda_save('versions' => [{ 'size40' => size40 }, { 'original' => original }])
+
+      saved_data = JSON.parse(User.find(user.id).avatar_data)
+      expect(saved_data).to eql(original.merge('derivatives' => { 'size40' => size40 }))
+    end
+
+    it 'removes the signing key from a derivative that is a JSON String, and stores the derivative as a hash' do
+      derivative = size40.merge('metadata' => { 'key' => 'big_secret' }).to_json
+      attacher.lambda_save('original' => original.merge('derivatives' => { 'size40' => derivative }))
+
+      saved_data = JSON.parse(User.find(user.id).avatar_data)
+      expect(saved_data).to eql(original.merge('derivatives' => { 'size40' => size40 }))
     end
 
     it 'removes the signing key from the metadata of each derivative' do
