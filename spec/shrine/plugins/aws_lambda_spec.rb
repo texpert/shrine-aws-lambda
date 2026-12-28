@@ -55,12 +55,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   end
 
   # Signs the request as the Lambda function does, with the given secret, for the callback URL of the context.
-  def signed_headers(body, secret, url: JSON.parse(body).dig('context', 'callback_url'), date: '20200307T210133Z')
+  def signed_headers(body, secret, url: JSON.parse(body).dig('context', 'callback_url'), date: '20200307T210133Z',
+                     token: nil)
     signer = Aws::Sigv4::Signer.new(service: 'handler', region: 'us-east-1', access_key_id: 'AKIAI2YBN2CKB6DH77ZQ',
-                                    secret_access_key: secret, apply_checksum_header: false)
+                                    secret_access_key: secret, session_token: token, apply_checksum_header: false)
     signature = signer.sign_request(http_method: 'PUT', url: url, headers: { 'X-Amz-Date' => date }, body: body)
+    headers = { 'X-Amz-Date' => date, 'Authorization' => signature.headers['authorization'] }
 
-    { 'X-Amz-Date' => date, 'Authorization' => signature.headers['authorization'] }
+    token ? headers.merge('x-amz-security-token' => token) : headers
   end
 
   describe '#configure' do
@@ -609,6 +611,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
             key = OpenSSL::HMAC.hexdigest('SHA256', 'the secret of the application', message)
 
             expect(Shrine::Attacher.lambda_authorize(signed_headers(body, key), body)).to be_a(Array)
+          end
+
+          # A function can sign the session token of its credentials, in the header `x-amz-security-token`.
+          it 'accepts a request that signs the session token of the function' do
+            headers = signed_headers(body, signing_key, token: 'a session token')
+
+            expect(headers['Authorization']).to include('SignedHeaders=host;x-amz-date;x-amz-security-token')
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be_a(Array)
           end
 
           # `to_json` of Active Support writes the `&` of this file id as an escape, and `JSON.generate` does not.
