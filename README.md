@@ -225,8 +225,10 @@ them.
 
 #### Limits
 
-- **One invocation for each cached file.** All invocations for one cached file get the same signing key. The plugin
-  stores the first result that arrives, and it refuses a later one. Start the function one time for each cached file.
+- **One invocation for each cached file of an attachment.** The plugin derives the signing key from the
+  `:signing_secret`, the record, the attachment name and the cached file. All invocations for the same record,
+  attachment name and cached file thus get the same key. Of their results, the plugin stores the first that arrives,
+  and it refuses a later one. Start the function one time for each cached file of each attachment.
 - **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
   environments, each of them accepts a request that the function signed for the other.
 - **The form of the callback URL.** The plugin and the function must sign the same text for the URL, and they write
