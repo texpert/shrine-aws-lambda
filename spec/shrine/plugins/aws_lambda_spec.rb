@@ -311,6 +311,20 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      # `JSON.parse` accepts one half of a surrogate pair, and `to_json` refuses the `String` that it gives.
+      context 'when a value of the context is one half of a surrogate pair' do
+        let(:body) { { context: lambda_context('User', 1, 'a.png'), original: {} }.to_json }
+
+        { 'the class name'      => ['"User"', '"\udc00"'],
+          'the record id'       => ['["User",1]', '["User","\udc00"]'],
+          'the attachment name' => ['"avatar"', '"\udc00"'],
+          'the file id'         => ['"a.png"', '"\udc00"'] }.each do |value, (valid, invalid)|
+          it "returns false for #{value}" do
+            expect(Shrine::Attacher.lambda_authorize(headers, body.sub(valid) { invalid })).to be(false)
+          end
+        end
+      end
+
       context 'when a request with a wrong signature names no record with this attachment' do
         [['Nope', 1], ['nope', 1], ['String', 1], ['ActiveRecord::Base', 1], ['RUBY_VERSION::Foo', 1], ['User::', 1],
          ['Sequel::VIRTUAL_ROW', 1], ['User', [1]], ['User', { id: 1 }]].each do |class_name, id|

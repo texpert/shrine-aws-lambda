@@ -113,8 +113,8 @@ class Shrine
           return false unless result
 
           context = result['context']
-          signing_key = AwsLambda.signing_key(shrine_class, context)
-          return false unless signature_matched?(signing_key, headers, body, context['callback_url'])
+          signing_key = context_signing_key(context)
+          return false unless signing_key && signature_matched?(signing_key, headers, body, context['callback_url'])
 
           attacher = context_attacher(context)
           holds_file?(attacher, context['file']) && [attacher, result]
@@ -143,6 +143,15 @@ class Shrine
 
         def pair?(value)
           value.is_a?(Array) && value.size == 2
+        end
+
+        # `JSON.parse` can give a value that `to_json` refuses: one half of a surrogate pair, or a number that is too
+        # large for a `Float`. `lambda_process` cannot send such a value, so the request is not from the function.
+        # @return [String, nil] the signing key, or nil if the context holds such a value
+        def context_signing_key(context)
+          AwsLambda.signing_key(shrine_class, context)
+        rescue JSON::GeneratorError
+          nil
         end
 
         # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds
