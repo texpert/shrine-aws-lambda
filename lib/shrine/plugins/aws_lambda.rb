@@ -380,8 +380,8 @@ class Shrine
         # @raise [Shrine::Error] if the result has no such hash, for example a result with only null versions
         def lambda_file_data(result)
           versions = result['versions']
-          # The function can send null in the place of a version that it could not make. The method merges the
-          # versions into a new hash, so each version hash of the result keeps only its own version.
+          # The function can send null in the place of a version that it could not make. The method merges two or
+          # more versions into a new hash, so each version hash of the result keeps only its own version.
           data = versions ? versions.compact.reduce(:merge) : result['original'] || result.except('context')
           raise Error, 'The Lambda result has no file data!' unless data.is_a?(Hash)
 
