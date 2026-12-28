@@ -59,10 +59,10 @@ either in the [Shrine] initializer, or in [default profile][AWS profiles] in the
 
 Also, for Lambda functions to work, various [AWS Lambda permissions] should be managed on the [Amazon Web Services] side.
 
-Add to the [Shrine]'s initializer file the Shrine-AWS-Lambda plugin registration with the `:callback_url` and
-`:signing_secret` parameters,
-and the [AWS Lambda] functions list retrieval call (which will retrieve the functions list on application initialisation 
-and will store the list into the `Shrine.opts[:lambda_function_list]` for further checking):
+In the initializer file of [Shrine], register the Shrine-AWS-Lambda plugin with the `:callback_url` and
+`:signing_secret` parameters. Then call `Shrine.lambda_function_list`. This call gets the functions list from
+[AWS Lambda] when the application starts, and stores it in `Shrine.opts[:lambda_function_list]` for the checks of
+`lambda_process`:
 
 ```ruby
 # config/initializers/shrine.rb:

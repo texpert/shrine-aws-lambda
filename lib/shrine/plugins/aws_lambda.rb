@@ -292,7 +292,7 @@ class Shrine
         # @raise [Shrine::Error] before the invocation, if `lambda_authorize` refuses each request for the callback
         #   URL. Without this error, the function works and the application then refuses its result.
         # @raise [Shrine::Error] before the invocation, if the record in the database does not hold the file of the
-        #   attacher, for example after an assignment that is not saved. Call the method after the save of the record.
+        #   attacher. An example is an assignment that is not saved. Call the method after the save of the record.
         # @raise the error of the model, before the invocation, if the record is not in the database
         def lambda_process
           cached_file = copy_of_cached_file
@@ -431,9 +431,9 @@ class Shrine
         # With the default column serializer of Shrine, the record reads its data again from that JSON text. A `json`
         # column gives the record the hash of that text. The attacher can load this JSON form in another way than it
         # loaded the result. For example, the first load accepts a derivative that the result holds as a JSON
-        # `String`, also when its id is a number. The record gets that derivative as a JSON object, and the
-        # `derivatives` plugin reads such an object as a file only when its id is a `String`. The method thus also
-        # loads the JSON form of the data into a second copy of the attacher.
+        # `String`, also when its id is a number. The record gets that derivative as a JSON object, which the
+        # `derivatives` plugin reads as a file only when its id is a `String`. The method thus also loads the JSON
+        # form of the data into a second copy of the attacher.
         #
         # This test does not use a column serializer of the application. If such a serializer changes the data, the
         # record can load the data in another way than the test did.
