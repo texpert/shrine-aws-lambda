@@ -227,9 +227,9 @@ them.
 
 - **One invocation for each cached file of an attachment.** The plugin derives the signing key from the
   `:signing_secret`, the record, the attachment name and the cached file. All invocations for the same record,
-  attachment name and cached file thus get the same key. After the plugin stored one of their results, the record
-  no longer holds the cached file, and the plugin refuses each other one. Start the function one time for each cached
-  file of each attachment.
+  attachment name and cached file thus get the same key. The plugin accepts a result of each of them while the record
+  holds that cached file. It refuses a result when the record holds another file, for example the stored file of an
+  earlier result. Do not run two invocations for one cached file of an attachment at the same time.
 - **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
   environments, each of them can accept a request that the function signed for the other. An environment accepts
   such a request when its record with the same class and primary key holds the same cached file in the same
