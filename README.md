@@ -230,7 +230,9 @@ them.
   attachment name and cached file thus get the same key. Of their results, the plugin stores the first that arrives,
   and it refuses a later one. Start the function one time for each cached file of each attachment.
 - **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
-  environments, each of them accepts a request that the function signed for the other.
+  environments, each of them can accept a request that the function signed for the other. It accepts such a request
+  when its own record with the same class and primary key holds the same cached file. For example, a copy of the
+  database of the other environment holds such records.
 - **The form of the callback URL.** The plugin and the function must sign the same text for the URL, and they write
   some URLs in different forms. With the [lambda-image-resize] function, use a URL that follows these rules. For
   another URL, the application can lose each result, and `lambda_process` raises an error only for some of these URLs:
