@@ -315,12 +315,17 @@ class Shrine
         # The function returns the context with its result. The plugin derives the signing key from the record, the
         # attachment name and the file that the context names. `lambda_authorize` can thus check the signature before
         # it reads the record.
+        #
+        # The method returns each value in the form that the function gets. `to_json` can write a value in another
+        # form than `JSON.generate` does, for example the `Time` of a primary key, and the endpoint derives the key from
+        # the form that the function returns.
         def lambda_context(cached_file, callback_url)
-          { 'record'       => [record.class.name, record_id],
-            'name'         => name.to_s,
-            'file'         => [cached_file.storage_key.to_s, cached_file.id],
-            'shrine_class' => self.class.name,
-            'callback_url' => callback_url }
+          context = { 'record'       => [record.class.name, record_id],
+                      'name'         => name.to_s,
+                      'file'         => [cached_file.storage_key.to_s, cached_file.id],
+                      'shrine_class' => self.class.name,
+                      'callback_url' => callback_url }
+          JSON.parse(context.to_json)
         end
 
         # The primary key of a Sequel model can have a name other than `id`.

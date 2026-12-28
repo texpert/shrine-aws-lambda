@@ -1025,6 +1025,18 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(aws_lambda_client.api_requests).to be_empty
       end
 
+      # `to_json` of Active Support writes a `Time` in another form than `JSON.generate` does.
+      it 'derives the key from the form of the record id that the function gets' do
+        allow_any_instance_of(LambdaUploader::Attacher).to receive(:record_id).and_return(Time.utc(2026, 1, 2))
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload.dig('attachment', 'metadata', 'key')).to eql(signing_key(payload.to_json))
+      end
+
       it 'passes the callback URL that the uploader sets, also in the context' do
         allow_any_instance_of(LambdaUploader)
           .to receive(:lambda_process_versions).and_return(function: 'Resize', callbackURL: 'https://example.com/other')
