@@ -83,7 +83,7 @@ same value. When the value changes, the application refuses the result of each f
 A [Rails] application can derive the value from its `secret_key_base`:
 
 ```ruby
-  signing_secret = Rails.application.key_generator.generate_key('shrine-aws-lambda', 32)
+  signing_secret = OpenSSL::HMAC.hexdigest('SHA256', Rails.application.secret_key_base, 'shrine-aws-lambda')
 ```
 
 It can also keep a value of its own in its credentials, which `bin/rails secret` can make:
@@ -91,6 +91,9 @@ It can also keep a value of its own in its credentials, which `bin/rails secret`
 ```ruby
   signing_secret = Rails.application.credentials.aws[:lambda_signing_secret]
 ```
+
+Do not call `Rails.application.key_generator` in an initializer or in a `to_prepare` block. Rails can then derive the
+keys of its cookies with another digest, and the application then cannot read its older cookies.
 
 By default, Shrine-AWS-Lambda is using the S3 bucket named `:cache` for retrieving the original file, and the `:store` 
 named S3 bucket for storing the resulting files.
@@ -146,7 +149,7 @@ else
 
    Shrine.plugin :aws_lambda, s3_options.merge!(
      callback_url:   lambda_callback_url,
-     signing_secret: Rails.application.key_generator.generate_key('shrine-aws-lambda', 32)
+     signing_secret: OpenSSL::HMAC.hexdigest('SHA256', Rails.application.secret_key_base, 'shrine-aws-lambda')
    )
    Shrine.lambda_function_list
   end
