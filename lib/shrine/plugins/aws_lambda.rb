@@ -318,8 +318,10 @@ class Shrine
         # attached file was just moved to the target storage bucket.
         #
         # Loads the file data of the result into a copy of the attacher, and deletes the signing key from the metadata
-        # of each file of that copy. Converts the data of the copy to the format of the column (a JSON string, or a
-        # hash for a `json` or `jsonb` column), and writes it into the `attribute` of the Shrine attacher's record.
+        # of each file of that copy. A file that the copy loads from a hash shares its metadata hash with `result`, so
+        # that hash of `result` loses the key too. Converts the data of the copy to the format of the column (a JSON
+        # string, or a hash for a `json` or `jsonb` column), and writes it into the `attribute` of the Shrine
+        # attacher's record.
         #
         # Saves the record without validation, through the `activerecord` or the `sequel` plugin of Shrine. After a
         # successful save, loads the attachment again, so that the attacher and the record return the stored file.
@@ -378,8 +380,9 @@ class Shrine
         # @raise [Shrine::Error] if the result has no such hash, for example a result with only null versions
         def lambda_file_data(result)
           versions = result['versions']
-          # The function can send null in the place of a version that it could not make.
-          data = versions ? versions.compact.reduce(:merge!) : result['original'] || result.except('context')
+          # The function can send null in the place of a version that it could not make. The method merges the
+          # versions into a new hash, so each version hash of the result keeps only its own version.
+          data = versions ? versions.compact.reduce(:merge) : result['original'] || result.except('context')
           raise Error, 'The Lambda result has no file data!' unless data.is_a?(Hash)
 
           data

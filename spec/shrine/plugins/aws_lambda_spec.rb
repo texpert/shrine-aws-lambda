@@ -1396,6 +1396,13 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           expect(saved_avatar[:original].metadata).to eql(metadata)
         end
 
+        it 'leaves each version of the result in its own hash' do
+          versions = [{ 'size40' => size40 }, { 'original' => original }]
+          user.avatar_attacher.lambda_save('context' => context, 'versions' => versions)
+
+          expect(versions.map(&:keys)).to eql([['size40'], ['original']])
+        end
+
         it 'stores the other versions when the function could not make one' do
           user.avatar_attacher.lambda_save('context'  => context,
                                            'versions' => [nil, { 'size40' => size40 }, nil, { 'original' => original }])
