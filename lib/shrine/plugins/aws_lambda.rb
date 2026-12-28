@@ -500,20 +500,28 @@ class Shrine
         # The function returns its result for the record in the database. `lambda_authorize` accepts the result only
         # while that record holds the file that the function got. The attacher can hold a file that the record in
         # the database does not hold. Examples are the file of a new record, and a file that the application assigned
-        # and did not save. The method thus reads the record again, which costs one query.
+        # and did not save. The method thus reads the record again, which costs at least one query.
+        #
+        # A model can read the data of the attachment with a query of its own, for example from the row of an
+        # association. The method thus also builds the attacher of the record inside the block of `lambda_uncached`.
         # @return [Boolean] true if the record in the database holds the cached file
         # @raise the error of the model if the record is not in the database
         def lambda_record_holds?(cached_file)
-          stored = lambda_uncached { self.class.__send__(:find_record, record.class, lambda_record_id) }
-          attacher = stored.__send__(:"#{name}_attacher")
+          attacher = lambda_uncached do
+            self.class.__send__(:find_record, record.class, lambda_record_id).__send__(:"#{name}_attacher")
+          end
           self.class.__send__(:holds_file?, attacher, [cached_file.storage_key.to_s, cached_file.id])
         end
 
         # In a request or a job of Rails, the query cache of Active Record can hold the row of an earlier read of the
-        # record. The block must read the row of the database, so the method runs the block without that cache. A
-        # Sequel model class does not have the method `uncached`, and the method then only runs the block.
+        # record. The block must read the database. For an Active Record model, `lambda_uncached` thus runs the block
+        # inside `uncached` of the model class.
+        #
+        # For a record that is no Active Record model, `lambda_uncached` only runs the block. The class of such a
+        # record can have a method `uncached` that does another thing.
         def lambda_uncached(&)
-          record.class.respond_to?(:uncached) ? record.class.uncached(&) : yield
+          active_record = defined?(ActiveRecord::Base) && record.is_a?(ActiveRecord::Base)
+          active_record ? record.class.uncached(&) : yield
         end
 
         def lambda_default_values

@@ -1205,6 +1205,28 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    context 'when the model has a dataset method with the name uncached' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          primary_key :id
+          String :avatar_data, text: true
+        end
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { dataset_module { def uncached = self } })
+      end
+
+      after { database.disconnect }
+
+      it 'starts the function' do
+        database[:users].insert(id: 2, avatar_data: cached_data.to_json)
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(client.api_requests.size).to be(1)
+      end
+    end
+
     context 'when the primary key has a name other than id' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
@@ -1483,6 +1505,24 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         it 'raises an error and starts no function when the query cache holds an older row of the record' do
           user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
           user.save!
+          other = { id: 'other.png', storage: 'cache', metadata: {} }.to_json
+
+          ActiveRecord::Base.cache do
+            attacher = User.find(user.id).avatar_attacher
+            ActiveRecord::Base.connection.raw_connection.execute("UPDATE users SET avatar_data = '#{other}'")
+
+            expect { attacher.lambda_process }
+              .to raise_error(Shrine::Plugins::AwsLambda::Error, /does not hold this file/)
+          end
+          expect(aws_lambda_client.api_requests.size).to be(1)
+        end
+
+        # The model reads the data of the attachment with a query of its own. A model that keeps this data in the
+        # row of an association does the same.
+        it 'raises an error when the query cache holds older data of the attachment' do
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+          user.save!
+          user_class.define_method(:avatar_data) { self.class.where(id: id).pick(:avatar_data) }
           other = { id: 'other.png', storage: 'cache', metadata: {} }.to_json
 
           ActiveRecord::Base.cache do
