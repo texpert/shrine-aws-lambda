@@ -383,6 +383,9 @@ class Shrine
 
         def prepare_assembly(assembly, cached_file, context)
           assembly[:path] = store.generate_location(cached_file, metadata: cached_file.metadata, context: context)
+          # The uploader can return the same `storages` hash for each file. The upload options of one file go into a
+          # copy, so that the function does not get them with the next file.
+          assembly[:storages] = assembly[:storages].to_h { |key, storage| [key, storage.dup] }
           assembly[:storages].each do |s|
             upload_options = get_upload_options(cached_file, context, s)
             s[1][:upload_options] = upload_options if upload_options
