@@ -261,11 +261,14 @@ or `x-amz-content-sha256`.
   JavaScript function changes some integers above 2**53 (9,007,199,254,740,992). The plugin then refuses each result
   for that record.
 - **A time as the primary key.** The function gets the primary key in JSON, where a time is a `String` by default,
-  and returns it. Active Support writes a time with three decimals of a second, and JSON without Active Support
-  writes whole seconds. `lambda_authorize` looks for the record with this `String`, and it raises the error of the
-  model if the model does not find the record. The model does not find a key with a part of a second that the
-  `String` lacks, for example a part below one millisecond. The plugin does not support a time key in an application
-  that loads `json/add/time`: JSON then holds the time as an object.
+  and returns it. By default, Active Support writes a time with three decimals of a second, and JSON without Active
+  Support writes whole seconds. `lambda_authorize` looks for the record with this `String`, and it raises the error
+  of the model if the model does not find the record. The model does not find a key with a part of a second that
+  the `String` lacks. With three decimals, an example is a key with a part below one millisecond.
+
+  The plugin does not support a time key that JSON holds as an object. `json/add/time` can make JSON hold a `Time`
+  as an object. `json/add/time` does not change the JSON form of an `ActiveSupport::TimeWithZone`. By default, a
+  time key of Active Record in a Rails application is an `ActiveSupport::TimeWithZone`.
 - **A rollback in a callback of the model.** `lambda_save` saves the record inside the transaction of Shrine's
   `atomic_persist`, as the promotion of Shrine does. `raise ActiveRecord::Rollback` in an `after_save` callback thus
   does not roll the save back: `lambda_save` returns nil, and the record holds the stored file.
