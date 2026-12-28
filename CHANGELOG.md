@@ -11,6 +11,7 @@
 - A callback URL can have 2,048 bytes at most. The plugin refuses a Lambda callback request for a longer URL [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - The plugin raises an error for an empty `callback_url` option, which it accepted before [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - A Lambda function of your own must return the attributes `record`, `name`, `file` and `callback_url` of the context of its payload. The plugin refuses a result that lacks one of them [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- The attacher method `lambda_process` no longer saves the record, and it returns nil [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 
 **Fixed bugs:**
 

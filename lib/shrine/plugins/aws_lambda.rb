@@ -252,6 +252,7 @@ class Shrine
         # errors. No more response analysis is performed, because Lambda is invoked asynchronously (note the
         # `invocation_type`: 'Event' in the `invoke` call). The results will be sent by Lambda by HTTP requests to
         # the callback URL.
+        # @return [nil]
         def lambda_process
           cached_file = copy_of_cached_file
           assembly = lambda_default_values
