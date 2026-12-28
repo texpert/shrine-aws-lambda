@@ -368,9 +368,16 @@ class Shrine
           loaded.load_data(data)
           files = [loaded.file]
           files << loaded.derivatives if loaded.respond_to?(:derivatives)
-          return unless files.compact.all? { |file| file.respond_to?(:empty?) && file.empty? }
+          raise Error, 'The Lambda result has no file data!' unless uploaded_file?(files)
+        end
 
-          raise Error, 'The Lambda result has no file data!'
+        # The `versions` and the `derivatives` plugins load a hash or an array, which can hold more of them and no file.
+        def uploaded_file?(object)
+          case object
+          when Hash then object.each_value.any? { |value| uploaded_file?(value) }
+          when Array then object.any? { |value| uploaded_file?(value) }
+          else object.is_a?(Shrine::UploadedFile)
+          end
         end
 
         def lambda_default_values

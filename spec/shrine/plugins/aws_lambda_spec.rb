@@ -1099,6 +1099,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           expect { attacher.lambda_save('context' => context) }.to raise_error(Shrine::Error)
           expect(User.find(user.id).avatar_data).to eql(cached_data)
         end
+
+        # The `versions` plugin loads each of these results as a hash that holds no file.
+        [{ 'errors' => [] }, { 'versions' => [{ 'size40' => {} }] }].each do |result|
+          it "raises an error for the result #{result.inspect}" do
+            expect { user.avatar_attacher.lambda_save(result.merge('context' => context)) }
+              .to raise_error(Shrine::Error)
+          end
+        end
       end
 
       context 'when the result has versions' do
