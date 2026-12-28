@@ -968,6 +968,57 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
+  # Each other example that reaches the instance method `lambda_process` stubs `function_available?` and
+  # `get_upload_options`. These examples stub only the Lambda client.
+  describe 'the function list of the application, and an uploader with the upload_options plugin' do
+    let(:client) { Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } }) }
+    let(:shrine) do
+      stub_const('OptionsUploader', Class.new(Shrine) do
+        plugin :upload_options, cache: { acl: 'private' },
+                                store: ->(io, context) { { acl: 'public-read', tagging: "#{context[:name]}=#{io.id}" } }
+
+        def lambda_process_versions(_io, _context) = { function: 'ImageResizeOnDemand' }
+      end)
+    end
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.include shrine::Attachment(:avatar)
+      user.save!
+      user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: {} }.to_json)
+      allow_any_instance_of(OptionsUploader::Attacher).to receive(:lambda_client).and_return(client)
+    end
+
+    after { ActiveRecord::Base.remove_connection }
+
+    def lambda_process
+      Shrine::Attacher.lambda_process('OptionsUploader::Attacher', 'User', user.id, :avatar,
+                                      { 'id' => 'cached.png', 'storage' => 'cache' })
+    end
+
+    it 'starts a function that the function list holds' do
+      lambda_process
+
+      expect(client.api_requests.last[:params][:function_name]).to eql('ImageResizeOnDemand')
+    end
+
+    it 'raises an error and starts no function for a function that the function list does not hold' do
+      Shrine.opts[:lambda_function_list] = lambda_functions('Other')
+
+      expect { lambda_process }
+        .to raise_error(Shrine::Plugins::AwsLambda::Error, 'Function ImageResizeOnDemand not available on Lambda!')
+      expect(client.api_requests).to be_empty
+    end
+
+    it 'sends the upload options of each storage, and calls an option block with the cached file and the context' do
+      lambda_process
+
+      storages = JSON.parse(client.api_requests.last[:params][:payload])['storages']
+      expect(storages.dig('cache', 'upload_options')).to eql('acl' => 'private')
+      expect(storages.dig('store', 'upload_options')).to eql('acl' => 'public-read', 'tagging' => 'avatar=cached.png')
+    end
+  end
+
   describe 'a Sequel record in an application without Active Record' do
     let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }

@@ -61,7 +61,7 @@ Also, for Lambda functions to work, various [AWS Lambda permissions] should be m
 
 Add to the [Shrine]'s initializer file the Shrine-AWS-Lambda plugin registration with the `:callback_url` and
 `:signing_secret` parameters,
-and the [AWS Lambda] functions list retrieval call (which will retrieve the functions list on application initialization 
+and the [AWS Lambda] functions list retrieval call (which will retrieve the functions list on application initialisation 
 and will store the list into the `Shrine.opts[:lambda_function_list]` for further checking):
 
 ```ruby
@@ -210,8 +210,8 @@ able to sign a request for it, which it cannot do for some queries, for example 
 request of the function for a URL that does not meet these conditions. For such a URL, `lambda_process` thus raises an
 error and starts no function.
 
-The request should be intercepted by an endpoint at this URL, and its payload transferred to the 
-`lambda_save` method on successful request authorization. 
+An endpoint of the application at this URL receives the request. The endpoint authorises the request, and then gives
+the result to the `lambda_save` method.
 
 To authorise the request, the plugin derives the key again, from the context that the function returns with its
 result. It calculates the signature of the request with this key and with the `:access_key_id` of the function, which
@@ -223,13 +223,21 @@ A Lambda function of your own must return the context of its payload with its re
 `record`, `name`, `file` and `callback_url` of the context, without a change. It refuses a result that lacks one of
 them.
 
+Such a function must sign only the headers `host` and `x-amz-date` of its request, and `x-amz-security-token` when its
+credentials have a session token. The plugin refuses a request that signs another header, for example `content-type`
+or `x-amz-content-sha256`.
+
 #### Limits
 
 - **One invocation at a time for each cached file of an attachment.** The plugin derives the signing key from the
   `:signing_secret`, the record, the attachment name and the cached file. All invocations for the same record,
   attachment name and cached file thus get the same key. The plugin accepts a result of each of them while the record
-  holds that cached file. It refuses a result when the record holds another file, for example the stored file of an
-  earlier result. Do not run two invocations for one cached file of an attachment at the same time.
+  holds that cached file. `lambda_authorize` refuses a result when the record holds another file, for example the
+  stored file of an earlier result. Do not run two invocations for one cached file of an attachment at the same time.
+
+  `lambda_save` stores no result when the attachment in the database changed after `lambda_authorize` read the
+  record. Do not reload or lock the record between these two calls. The attacher then reads the new attachment, and
+  `lambda_save` stores the result in its place.
 - **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
   environments, each of them can accept a request that the function signed for the other. An environment accepts
   such a request when its record with the same class and primary key holds the same cached file in the same
@@ -252,11 +260,12 @@ them.
 - **A large integer as the primary key.** The function gets the primary key of the record in JSON, and returns it. A
   JavaScript function changes some integers above 2**53 (9,007,199,254,740,992). The plugin then refuses each result
   for that record.
-- **A time as the primary key.** The function gets the primary key in JSON, where a time is a `String`, and returns
-  it. By default, Active Support writes a time with three decimals of a second, and JSON without Active Support
+- **A time as the primary key.** The function gets the primary key in JSON, where a time is a `String` by default,
+  and returns it. Active Support writes a time with three decimals of a second, and JSON without Active Support
   writes whole seconds. `lambda_authorize` looks for the record with this `String`, and it raises the error of the
   model if the model does not find the record. The model does not find a key with a part of a second that the
-  `String` does not hold. With three decimals, an example is a key with a part below one millisecond.
+  `String` lacks, for example a part below one millisecond. The plugin does not support a time key in an application
+  that loads `json/add/time`: JSON then holds the time as an object.
 - **A rollback in a callback of the model.** `lambda_save` saves the record inside the transaction of Shrine's
   `atomic_persist`, as the promotion of Shrine does. `raise ActiveRecord::Rollback` in an `after_save` callback thus
   does not roll the save back: `lambda_save` returns nil, and the record holds the stored file.

@@ -317,9 +317,9 @@ class Shrine
           raise Error, "#{response.function_error}: #{response.payload.read}" if response.function_error
         end
 
-        # Receives the `result` hash after Lambda request was authorized. The result could contain an array of
-        # processed file versions data hashes, or a single file data hash, if there were no versions and the original
-        # attached file was just moved to the target storage bucket.
+        # The endpoint calls this method with the `result` hash, after `lambda_authorize` accepted the request. The
+        # result holds an array with the data hash of each version, or the data hash of one file. The function sends
+        # one file when it made no versions and only moved the original file to the target storage.
         #
         # Loads the file data of the result into a copy of the attacher, and deletes the signing key from the metadata
         # of each file of that copy. A file that the copy loads from a hash shares its metadata hash with `result`, so
@@ -334,9 +334,9 @@ class Shrine
         #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
         #   the method does not store it.
         # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
-        #   file. The method also raises this error if the data that the record gets holds a value that JSON cannot
-        #   hold, or if the attacher cannot load the JSON form of that data. In each of these cases, the record keeps
-        #   its cached file.
+        #   file. The method also raises this error if the attacher cannot return the data that it loaded, for example
+        #   for derivatives that are one file. The same applies to data with a value that JSON cannot hold, and to
+        #   data whose JSON form the attacher cannot load. In each of these cases, the record keeps its cached file.
         # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
@@ -409,8 +409,10 @@ class Shrine
         #
         # With the default column serializer of Shrine, the record reads its data again from that JSON text. A `json`
         # column gives the record the hash of that text. The attacher can load this JSON form in another way than it
-        # loaded the result. For example, the `derivatives` plugin reads a JSON object as a derivative only when its
-        # id is a `String`. The method thus also loads the JSON form of the data into a second copy of the attacher.
+        # loaded the result. For example, the first load accepts a derivative that the result holds as a JSON
+        # `String`, also when its id is a number. The record gets that derivative as a JSON object, and the
+        # `derivatives` plugin reads such an object as a file only when its id is a `String`. The method thus also
+        # loads the JSON form of the data into a second copy of the attacher.
         #
         # This test does not use a column serializer of the application. If such a serializer changes the data, the
         # record can load the data in another way than the test did.
