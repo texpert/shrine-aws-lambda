@@ -29,7 +29,10 @@ class Shrine
       # The size of the longest callback URL that `lambda_authorize` accepts, in bytes.
       CALLBACK_URL_LIMIT = 2048
 
-      # Copies each known option of the hash into the options of the uploader, and logs each other key of the hash.
+      # Copies each known option of the hash into the options of the uploader, unless its value is nil. A nil value
+      # thus does not replace the value of an earlier call. With a logger, the method logs each key of the hash that
+      # is no known option.
+      #
       # The plugin starts no Lambda function by itself. The application sets a promote block that starts
       # `lambda_process` in a background job (`README.md`, "Backgrounding").
       def self.configure(uploader, settings = {})
@@ -37,7 +40,8 @@ class Shrine
           missing = value == :required && missing_option?(settings[key])
           raise Error, "The :#{key} option is required for Lambda plugin" if missing
 
-          uploader.opts[key] = settings.delete(key) if settings.key?(key)
+          option = settings.delete(key)
+          uploader.opts[key] = option unless option.nil?
         end
         # The key derivation raises `TypeError` for a secret of another class, in each job and in each callback.
         secret = uploader.opts[:signing_secret]

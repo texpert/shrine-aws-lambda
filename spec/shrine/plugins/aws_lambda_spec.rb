@@ -101,6 +101,19 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    context 'when a known option has the value nil' do
+      it 'keeps the value of an earlier call and does not log the option as an unsupported option' do
+        output = StringIO.new
+        allow(described_class).to receive(:logger).and_return(Logger.new(output))
+
+        shrine.plugin :aws_lambda, callback_url: 'some_url', signing_secret: 'a secret', region: 'eu-west-1'
+        shrine.plugin :aws_lambda, callback_url: 'some_url', signing_secret: 'a secret', region: nil
+
+        expect(shrine.opts).to include(region: 'eu-west-1')
+        expect(output.string).to be_empty
+      end
+    end
+
     context 'when a required option is not passed' do
       let(:option) { { access_key_id: 'some value' } }
 
