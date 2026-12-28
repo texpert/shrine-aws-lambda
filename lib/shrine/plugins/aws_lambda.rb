@@ -331,7 +331,7 @@ class Shrine
         #   the method does not store it.
         # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
         #   file or a value that JSON cannot hold. The method also raises this error if the attacher cannot load the
-        #   data again in the form that the record gets. In each of these cases, the record keeps its cached file.
+        #   JSON form of that data again. In each of these cases, the record keeps its cached file.
         # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
@@ -402,9 +402,13 @@ class Shrine
         # A `json` column gets the data as a hash, and the model writes its JSON text only at the save. The method
         # thus writes the data with `JSON.generate` first, which refuses a value that JSON cannot hold.
         #
-        # The record reads its data again from that JSON text, and the attacher can load the text in another way than
-        # it loaded the result. For example, the `derivatives` plugin reads a hash of that text as a file only when
-        # its id is a `String`. The method thus also loads the JSON form of the data into a second copy.
+        # With the default column serializer of Shrine, the record reads its data again from that JSON text. A `json`
+        # column gives the record the hash of that text. The attacher can load this JSON form in another way than it
+        # loaded the result. For example, the `derivatives` plugin reads a JSON object as a derivative only when its
+        # id is a `String`. The method thus also loads the JSON form of the data into a second copy of the attacher.
+        #
+        # This test does not use a column serializer of the application. If such a serializer changes the data, the
+        # record can load the data in another way than the test did.
         #
         # The message of an error of Shrine or of JSON can hold the data of the result, with the signing key. The method
         # thus raises the error of the plugin in place of each `StandardError` that is not an error of the plugin. The
