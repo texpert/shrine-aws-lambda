@@ -331,7 +331,7 @@ class Shrine
         def lambda_file_data(result)
           versions = result['versions']
           if versions
-            # The function sends null for a version that it could not make.
+            # The function can send null in the place of a version that it could not make.
             data = versions.compact.reduce(:merge!)
             original = data['original']
           else
