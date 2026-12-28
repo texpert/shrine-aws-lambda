@@ -907,6 +907,51 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
+  # Two private methods of the plugin had these names. A method of the application then replaced the method of the
+  # plugin.
+  describe 'an attacher class with methods of its own that have the names uploaded_files and record_id' do
+    let(:shrine) do
+      stub_const('NamesUploader', Class.new(Shrine) do
+        def lambda_process_versions(_io, _context) = { function: 'Resize' }
+      end).tap do |uploader|
+        uploader::Attacher.class_eval do
+          def uploaded_files(_object = nil) = [file]
+          def record_id = 0
+        end
+      end
+    end
+
+    before do
+      configure_uploader_class(Shrine)
+      user_class.include shrine::Attachment(:avatar)
+      user.save!
+      user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: {} }.to_json)
+    end
+
+    after { ActiveRecord::Base.remove_connection }
+
+    it 'removes the signing key from the file that lambda_save stores' do
+      attacher = User.find(user.id).avatar_attacher
+      original = { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } }
+
+      expect(attacher.lambda_save('original' => original)).to be(true)
+      expect(User.find(user.id).avatar_data).not_to include('big_secret')
+    end
+
+    it 'sends the primary key of the record to the function' do
+      client = Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } })
+      allow_any_instance_of(NamesUploader::Attacher).to receive_messages(function_available?: true,
+                                                                         get_upload_options:  nil,
+                                                                         lambda_client:       client)
+
+      Shrine::Attacher.lambda_process('NamesUploader::Attacher', 'User', user.id, :avatar,
+                                      { 'id' => 'cached.png', 'storage' => 'cache' })
+
+      payload = JSON.parse(client.api_requests.last[:params][:payload])
+      expect(payload.dig('context', 'record')).to eql(['User', user.id])
+    end
+  end
+
   describe 'a Sequel record in an application without Active Record' do
     let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }
@@ -1161,7 +1206,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       # `to_json` of Active Support writes a `Time` in another form than `JSON.generate` does.
       it 'derives the key from the form of the record id that the function gets' do
-        allow_any_instance_of(LambdaUploader::Attacher).to receive(:record_id).and_return(Time.utc(2026, 1, 2))
+        allow_any_instance_of(LambdaUploader::Attacher).to receive(:lambda_record_id).and_return(Time.utc(2026, 1, 2))
         aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
 
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')

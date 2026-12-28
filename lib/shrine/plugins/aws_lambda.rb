@@ -349,7 +349,7 @@ class Shrine
         # form than `JSON.generate` does, for example the `Time` of a primary key, and the endpoint derives the key from
         # the form that the function returns.
         def lambda_context(cached_file, callback_url)
-          context = { 'record'       => [record.class.name, record_id],
+          context = { 'record'       => [record.class.name, lambda_record_id],
                       'name'         => name.to_s,
                       'file'         => [cached_file.storage_key.to_s, cached_file.id],
                       'shrine_class' => self.class.name,
@@ -358,7 +358,7 @@ class Shrine
         end
 
         # The primary key of a Sequel model can have a name other than `id`.
-        def record_id
+        def lambda_record_id
           record.class.respond_to?(:with_pk!) ? record.pk : record.id
         end
 
@@ -405,7 +405,7 @@ class Shrine
         def loaded_result(result)
           loaded = dup
           loaded.load_data(lambda_file_data(result))
-          files = uploaded_files([loaded.file, (loaded.derivatives if loaded.respond_to?(:derivatives))])
+          files = lambda_uploaded_files([loaded.file, (loaded.derivatives if loaded.respond_to?(:derivatives))])
           raise Error, 'The Lambda result has no file data!' if files.empty?
 
           files.each { |file| file.metadata.delete('key') if file.metadata.is_a?(Hash) }
@@ -418,11 +418,14 @@ class Shrine
         end
 
         # The `versions` and the `derivatives` plugins load a hash or an array, which can hold more of them and no file.
+        #
+        # An application can define methods in its attacher class. The `lambda_` prefix of the name makes a clash with
+        # such a method less likely. After a clash, the method of the application replaces this one.
         # @return [Array<Shrine::UploadedFile>] each file that the object holds
-        def uploaded_files(object)
+        def lambda_uploaded_files(object)
           case object
-          when Hash then object.each_value.flat_map { |value| uploaded_files(value) }
-          when Array then object.flat_map { |value| uploaded_files(value) }
+          when Hash then object.each_value.flat_map { |value| lambda_uploaded_files(value) }
+          when Array then object.flat_map { |value| lambda_uploaded_files(value) }
           when Shrine::UploadedFile then [object]
           else []
           end
