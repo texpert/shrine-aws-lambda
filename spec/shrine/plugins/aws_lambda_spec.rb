@@ -135,6 +135,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    context 'when the signing secret is not a String' do
+      # An unquoted number in the credentials of the application gives an `Integer`.
+      [1_234_567_890, :secret, true].each do |secret|
+        it "raises an error for #{secret.inspect}" do
+          expect { shrine.plugin :aws_lambda, callback_url: 'some_url', signing_secret: secret }
+            .to raise_exception(Shrine::Plugins::AwsLambda::Error,
+                                'The :signing_secret option of the Lambda plugin must be a String')
+        end
+      end
+    end
+
     context 'when the callback URL is empty' do
       it 'raises an error' do
         expect { shrine.plugin :aws_lambda, callback_url: '', signing_secret: 'a secret' }
