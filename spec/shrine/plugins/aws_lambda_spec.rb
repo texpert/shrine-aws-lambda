@@ -286,7 +286,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
 
         # The signer of the spec cannot sign for these values, so the request has the signature for another URL.
-        [nil, 'not a URL', 'mailto:a@example.com'].each do |url|
+        [nil, 'not a URL', 'mailto:a@example.com', 'mailto:x'].each do |url|
           it "returns false for the callback URL #{url.inspect}" do
             context = lambda_context('User', user.id, cached_data['id'], callback_url: url)
             body = { context: context, original: {} }.to_json

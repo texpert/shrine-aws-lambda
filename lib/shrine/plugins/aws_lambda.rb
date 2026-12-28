@@ -150,7 +150,7 @@ class Shrine
         def http_url?(url)
           uri = URI.parse(url.to_s)
           uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
-        rescue URI::InvalidURIError
+        rescue URI::Error
           false
         end
 
