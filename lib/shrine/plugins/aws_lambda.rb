@@ -213,9 +213,11 @@ class Shrine
           file.is_a?(Shrine::UploadedFile) && [file.storage_key.to_s, file.id] == file_data
         end
 
-        # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
+        # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter. The
+        # method calls `with_pk!` of the dataset of the model, which reads the database. `with_pk!` of the model class
+        # can return a record from a cache, for example from the cache of the `caching` plugin of Sequel.
         def find_record(record_class, id)
-          record_class.respond_to?(:with_pk!) ? record_class.with_pk!(id) : record_class.find(id)
+          record_class.respond_to?(:with_pk!) ? record_class.dataset.with_pk!(id) : record_class.find(id)
         end
 
         def signature_matched?(signing_key, headers, body, url)

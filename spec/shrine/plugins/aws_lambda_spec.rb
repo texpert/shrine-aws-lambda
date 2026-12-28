@@ -1166,6 +1166,45 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    # A write through the dataset runs no hook of the model, so the cache keeps the older record.
+    context 'when the cache of the caching plugin of Sequel holds an older record' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          primary_key :id
+          String :avatar_data, text: true
+        end
+        cache = Class.new do
+          def initialize = @records = {}
+          def get(key) = @records[key]
+          def set(key, record, _ttl) = @records[key] = record
+          def delete(key) = @records.delete(key)
+        end.new
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :caching, cache })
+      end
+
+      after { database.disconnect }
+
+      it 'raises an error and starts no function for a file that the database no longer holds' do
+        database[:users].insert(id: 2, avatar_data: cached_data.to_json)
+        attacher = user_class[2].avatar_attacher
+        database[:users].update(avatar_data: cached_data.merge('id' => 'other.png').to_json)
+
+        expect { attacher.lambda_process }
+          .to raise_error(Shrine::Plugins::AwsLambda::Error, /does not hold this file/)
+        expect(client.api_requests).to be_empty
+      end
+
+      it 'authorises a callback request for the file that the database holds' do
+        database[:users].insert(id: 2, avatar_data: cached_data.merge('id' => 'other.png').to_json)
+        user_class[2]
+        database[:users].update(avatar_data: cached_data.to_json)
+        body = { context: lambda_context('SequelUser', 2, 'cached.png'), original: {} }.to_json
+
+        expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be_a(Array)
+      end
+    end
+
     context 'when the primary key has a name other than id' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
