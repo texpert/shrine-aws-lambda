@@ -279,6 +279,20 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           end
         end
 
+        # Puma gives each header value as a binary `String`. Another caller can give a `String` with another encoding.
+        it 'returns false for a header with the UTF-8 encoding and a byte that is not valid UTF-8' do
+          header = "AWS4-HMAC-SHA256 Credential=AKIA/20200307/us-east-1/handler/aws4_request, Signature=\xFF"
+
+          expect(Shrine::Attacher.lambda_authorize({ 'Authorization' => header }, body)).to be(false)
+        end
+
+        it 'returns false for a binary header with a byte outside ASCII and a date with a letter outside ASCII' do
+          header = "AWS4-HMAC-SHA256 Credential=AKIA/20200307/us-\xFF/handler/aws4_request, Signature=00".b
+          headers = { 'Authorization' => header, 'X-Amz-Date' => 'é' }
+
+          expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+        end
+
         it 'returns false for a header with a complete credential and no signature' do
           header = 'AWS4-HMAC-SHA256 Credential=AKIAI2YBN2CKB6DH77ZQ/20200307/us-east-1/handler/aws4_request'
 

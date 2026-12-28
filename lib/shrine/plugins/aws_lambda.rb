@@ -198,8 +198,8 @@ class Shrine
           credential = incoming_auth_header['Credential'].to_s.split('/')
           return false unless credential.size == 5 && credential.none?(&:empty?)
 
-          signer = build_signer(credential, signing_key, headers['x-amz-security-token'])
-          calculated_signature = calculate_signature(signer, headers['X-Amz-Date'], body, url)
+          signer = build_signer(credential, signing_key, binary(headers['x-amz-security-token']))
+          calculated_signature = calculate_signature(signer, binary(headers['X-Amz-Date']), body, url)
           return false unless calculated_signature
 
           # The time of this comparison does not depend on the number of equal bytes.
@@ -235,7 +235,15 @@ class Shrine
         # @param [String, nil] header is the `Authorization` header string
         # @return [Hash] the `Authorization` header string transformed into a Hash, without its incomplete parts
         def auth_header_hash(header)
-          header.to_s.split(/ |, |=/).drop(1).each_slice(2).select { |pair| pair.size == 2 }.to_h
+          binary(header).to_s.split(/ |, |=/).drop(1).each_slice(2).select { |pair| pair.size == 2 }.to_h
+        end
+
+        # A header value of a request that is not authorised yet can have each byte and each encoding. As a binary
+        # `String`, the value raises no encoding error in a split or in the signer, which joins it with ASCII text and
+        # with the other header values.
+        # @return [String, nil] a binary copy of the header value, or nil if the request has no such header
+        def binary(value)
+          value&.to_s&.b
         end
       end
 
