@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'active_record'
+require 'active_support/core_ext/hash/indifferent_access'
 require 'shrine'
 require 'shrine/plugins/activerecord'
 require 'shrine/plugins/sequel'
@@ -1349,6 +1350,19 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         user.save!
 
         expect(aws_lambda_client.api_requests.last[:params][:function_name]).to eql('Resize')
+      end
+
+      it 'reads the keys of a hash with indifferent access that the uploader returns' do
+        assembly = ActiveSupport::HashWithIndifferentAccess.new(function: 'Resize', callbackURL: 'https://example.com/a')
+        allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions).and_return(assembly)
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        request = aws_lambda_client.api_requests.last[:params]
+        expect(request[:function_name]).to eql('Resize')
+        expect(request[:payload].scan('"callbackURL":').size).to be(1)
       end
 
       it 'writes the upload options into the storages that the uploader returns with a String key' do
