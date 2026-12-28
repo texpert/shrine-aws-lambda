@@ -1513,6 +1513,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
 
         it 'returns false for a second result, and keeps the first one' do
+          attacher
           User.find(user.id).avatar_attacher.lambda_save('context' => context, 'original' => original)
           second = original.merge('id' => 'second.png')
 
