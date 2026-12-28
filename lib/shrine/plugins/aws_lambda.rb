@@ -285,9 +285,9 @@ class Shrine
         # processed file versions data hashes, or a single file data hash, if there were no versions and the original
         # attached file was just moved to the target storage bucket.
         #
-        # Deletes the signing key from the metadata of each file of the result. Converts the file data
-        # to the format of the column (a JSON string, or a hash for a `json` or `jsonb` column), and writes it into the
-        # `attribute` of the Shrine attacher's record.
+        # Loads the file data of the result into a copy of the attacher, and deletes the signing key from the metadata
+        # of each file of that copy. Converts the data of the copy to the format of the column (a JSON string, or a
+        # hash for a `json` or `jsonb` column), and writes it into the `attribute` of the Shrine attacher's record.
         #
         # Saves the record without validation, through the `activerecord` or the `sequel` plugin of Shrine. After a
         # successful save, loads the attachment again, so that the attacher and the record return the stored file.
@@ -295,14 +295,12 @@ class Shrine
         # @return [Object] a truthy value after a successful save, else false or nil. The method returns false if the
         #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
         #   the method does not store it.
-        # @raise [Shrine::Error] if Shrine cannot load the file data of the result. The record then keeps its cached
-        #   file.
+        # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
+        #   file. The record then keeps its cached file.
         # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
-          data = lambda_file_data(result)
-          check_file_data(data)
-          column_value = serialize_column(data)
+          column_value = result_column_data(result)
           saved = atomic_persist { record.__send__(:"#{attribute}=", column_value) }
           reload if saved
           saved
@@ -343,45 +341,46 @@ class Shrine
         # The Lambda function sends the single file data hash in the `original` attribute of the result. Only this
         # hash is the data of the attachment: Shrine cannot load the result hash as one file.
         # @param [Hash] result
-        # @return [Hash] the versions data hashes, or the single file data hash, without the signing key
+        # @return [Hash] the versions data hashes, or the single file data hash
+        # @raise [Shrine::Error] if the result has no such hash, for example a result with only null versions
         def lambda_file_data(result)
           versions = result['versions']
           # The function can send null in the place of a version that it could not make.
           data = versions ? versions.compact.reduce(:merge!) : result['original'] || result.except('context')
-          # The attacher also loads a JSON `String`, and a `json` column then stores that `String` as it is.
           raise Error, 'The Lambda result has no file data!' unless data.is_a?(Hash)
 
-          # The function copies the metadata of the cached file, with the signing key, into the original file. Another
-          # function can copy it into each file.
-          (versions ? data.values : [data]).each do |file|
-            metadata = file['metadata'] if file.is_a?(Hash)
-            metadata.delete('key') if metadata.is_a?(Hash)
-          end
           data
         end
 
-        # The attacher of the record must be able to load the data that the record gets. The error comes before the
+        # The attacher of the record must be able to load the data that the record gets. The method thus loads the
+        # data into a copy of the attacher, and the record gets the data of that copy. The error comes before the
         # save, so the record keeps its cached file.
         #
-        # The method loads the data as the attacher does, and not as the uploader does. With the option
-        # `versions_compatibility` of the `derivatives` plugin, only the attacher can load a hash of versions.
+        # The copy loads the data as the attacher does, and not as the uploader does. With the option
+        # `versions_compatibility` of the `derivatives` plugin, only the attacher can load a hash of versions. The
+        # copy has the options and the record of the attacher, and the attacher keeps its file.
         #
-        # It loads the data into a copy of the attacher. The copy has the options and the record of the attacher, and
-        # the attacher keeps its file.
-        def check_file_data(data)
+        # The function copies the metadata of the cached file, with the signing key, into the original file. Another
+        # function can copy it into each file, so the method deletes the key from each file of the copy.
+        # @return [String, Hash] the data of the copy in the format of the column
+        def result_column_data(result)
           loaded = dup
-          loaded.load_data(data)
-          files = [loaded.file]
-          files << loaded.derivatives if loaded.respond_to?(:derivatives)
-          raise Error, 'The Lambda result has no file data!' unless uploaded_file?(files)
+          loaded.load_data(lambda_file_data(result))
+          files = uploaded_files([loaded.file, (loaded.derivatives if loaded.respond_to?(:derivatives))])
+          raise Error, 'The Lambda result has no file data!' if files.empty?
+
+          files.each { |file| file.metadata.delete('key') if file.metadata.is_a?(Hash) }
+          loaded.column_data
         end
 
         # The `versions` and the `derivatives` plugins load a hash or an array, which can hold more of them and no file.
-        def uploaded_file?(object)
+        # @return [Array<Shrine::UploadedFile>] each file that the object holds
+        def uploaded_files(object)
           case object
-          when Hash then object.each_value.any? { |value| uploaded_file?(value) }
-          when Array then object.any? { |value| uploaded_file?(value) }
-          else object.is_a?(Shrine::UploadedFile)
+          when Hash then object.each_value.flat_map { |value| uploaded_files(value) }
+          when Array then object.flat_map { |value| uploaded_files(value) }
+          when Shrine::UploadedFile then [object]
+          else []
           end
         end
 

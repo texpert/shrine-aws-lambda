@@ -731,6 +731,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       expect(saved_attacher.derivatives.keys).to eql([:size40])
     end
 
+    it 'removes the signing key from the metadata of each derivative' do
+      derivative = size40.merge('metadata' => { 'key' => 'big_secret' })
+      attacher.lambda_save('original' => original.merge('derivatives' => { 'size40' => derivative }))
+
+      expect(User.find(user.id).avatar_data).not_to include('big_secret')
+      expect(User.find(user.id).avatar_attacher.derivatives.keys).to eql([:size40])
+    end
+
     it 'stores a result with versions and no original file, which the attacher loads as derivatives' do
       expect(attacher.lambda_save('versions' => [{ 'size40' => size40 }])).to be(true)
 
@@ -1159,6 +1167,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
           expect(saved_avatar[:size40].metadata).to eql({})
           expect(saved_avatar[:original].metadata).to eql(metadata)
+        end
+
+        it 'removes the signing key from the metadata of a version inside another hash or array' do
+          version = size40.merge('metadata' => { 'key' => 'big_secret' })
+          versions = [{ 'thumbs' => { 'small' => version } }, { 'pages' => [version.dup] }, { 'original' => original }]
+          user.avatar_attacher.lambda_save('context' => context, 'versions' => versions)
+
+          expect(User.find(user.id).avatar_data).not_to include('big_secret')
+          expect(saved_avatar[:thumbs][:small].id).to eql(size40['id'])
         end
 
         it 'stores the versions of a result with no original file' do
