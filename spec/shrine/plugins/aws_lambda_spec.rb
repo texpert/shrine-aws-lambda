@@ -76,19 +76,23 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     context 'when an option with an unknown key is passed' do
       let(:option) { { callback_url: 'some_url', signing_secret: 'a secret', unknown_key: 'some value' } }
 
-      context 'when Shrine logger is enabled' do
+      context 'when the plugin has a logger' do
         it 'logs the unsupported options' do
-          shrine.plugin :instrumentation
+          output = StringIO.new
+          allow(described_class).to receive(:logger).and_return(Logger.new(output))
 
-          expect_logged("The :unknown_key option is not supported by the Lambda plugin\n", shrine) do
-            shrine.plugin :aws_lambda, option
-          end
+          shrine.plugin :aws_lambda, option
+
+          expect(output.string).to include('The :unknown_key option is not supported by the Lambda plugin')
         end
       end
 
-      context 'when Shrine logger is not enabled' do
-        it "doesn't log the unsupported options" do
-          expect_logged(nil) { shrine.plugin :aws_lambda, option }
+      context 'when the plugin has no logger' do
+        it 'sets the known options and raises no error' do
+          allow(described_class).to receive(:logger).and_return(nil)
+
+          expect { shrine.plugin :aws_lambda, option }.not_to raise_error
+          expect(shrine.opts[:callback_url]).to eql('some_url')
         end
       end
     end
@@ -265,11 +269,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           'metadata' => { 'filename' => 'aurel.png' } }
       end
 
-      before do
-        user.save!
-
-        allow(Shrine::Attacher).to receive(:from_data).and_call_original
-      end
+      before { user.save! }
 
       context 'when signature in received headers matches locally computed AWS signature' do
         it 'returns the attacher and the hash of the parsed result from Lambda' do
@@ -339,6 +339,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         it 'returns false for a binary header with a byte outside ASCII and a date with a letter outside ASCII' do
           header = "AWS4-HMAC-SHA256 Credential=AKIA/20200307/us-\xFF/handler/aws4_request, Signature=00".b
           headers = { 'Authorization' => header, 'X-Amz-Date' => 'é' }
+
+          expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+        end
+
+        # The signer joins the token with the date. Two values with a byte outside ASCII and with different encodings
+        # raise `Encoding::CompatibilityError` there, so the plugin gives the signer a binary copy of each.
+        it 'returns false for a security token with a letter outside ASCII and a date with a byte outside ASCII' do
+          headers = signed_headers(body, signing_key).merge('X-Amz-Date' => "\xFF".b, 'x-amz-security-token' => 'é')
 
           expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
         end
@@ -1344,7 +1352,9 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
         it 'removes the signing key from the metadata of a version inside another hash or array' do
           version = size40.merge('metadata' => { 'key' => 'big_secret' })
-          versions = [{ 'thumbs' => { 'small' => version } }, { 'pages' => [version.dup] }, { 'original' => original }]
+          # The version in the array has a metadata hash of its own.
+          page = size40.merge('metadata' => { 'key' => 'big_secret' })
+          versions = [{ 'thumbs' => { 'small' => version } }, { 'pages' => [page] }, { 'original' => original }]
           user.avatar_attacher.lambda_save('context' => context, 'versions' => versions)
 
           expect(User.find(user.id).avatar_data).not_to include('big_secret')
