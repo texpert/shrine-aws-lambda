@@ -330,8 +330,9 @@ class Shrine
         #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
         #   the method does not store it.
         # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
-        #   file or a value that JSON cannot hold. The method also raises this error if the attacher cannot load the
-        #   JSON form of that data again. In each of these cases, the record keeps its cached file.
+        #   file. The method also raises this error if the data that the record gets holds a value that JSON cannot
+        #   hold, or if the attacher cannot load the JSON form of that data. In each of these cases, the record keeps
+        #   its cached file.
         # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
