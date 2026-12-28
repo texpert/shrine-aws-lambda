@@ -51,10 +51,9 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   end
 
   # Signs the request as the Lambda function does, with the given secret, for the callback URL of the context.
-  def signed_headers(body, secret, url: JSON.parse(body).dig('context', 'callback_url'))
+  def signed_headers(body, secret, url: JSON.parse(body).dig('context', 'callback_url'), date: '20200307T210133Z')
     signer = Aws::Sigv4::Signer.new(service: 'handler', region: 'us-east-1', access_key_id: 'AKIAI2YBN2CKB6DH77ZQ',
                                     secret_access_key: secret, apply_checksum_header: false)
-    date = '20200307T210133Z'
     signature = signer.sign_request(http_method: 'PUT', url: url, headers: { 'X-Amz-Date' => date }, body: body)
 
     { 'X-Amz-Date' => date, 'Authorization' => signature.headers['authorization'] }
@@ -299,6 +298,18 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
             expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
           end
+        end
+
+        # The plugin reads the signature at the end of the header that the signer computes. A split of that header
+        # at each space loses the signature of this request, which is correct for its date.
+        it 'accepts a request with the correct signature for the date "a b"' do
+          user.update_column(:avatar_data, cached_data.to_json)
+          signature = signed_headers(body, signing_key, date: 'a b')['Authorization'][/\h+\z/]
+          credential = 'AKIAI2YBN2CKB6DH77ZQ/20200307/us-east-1/handler/aws4_request'
+          headers = { 'X-Amz-Date'    => 'a b',
+                      'Authorization' => "AWS4-HMAC-SHA256 Credential=#{credential}, Signature=#{signature}" }
+
+          expect(Shrine::Attacher.lambda_authorize(headers, body)).to be_a(Array)
         end
       end
 
