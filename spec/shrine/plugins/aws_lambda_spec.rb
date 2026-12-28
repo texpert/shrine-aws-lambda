@@ -698,6 +698,25 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       expect(User.find(user.id).avatar.id).to eql('cached.png')
     end
 
+    # `JSON.parse` gives `Infinity` for the id 1e400. Shrine loads the file, and the column stores null as its id.
+    it 'raises an error for a file id that is not a String, and keeps the cached file in the record' do
+      attacher = User.find(user.id).avatar_attacher
+      result = JSON.parse('{"original":{"id":1e400,"storage":"store","metadata":{}}}')
+
+      expect { attacher.lambda_save(result) }.to raise_error(Shrine::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
+    end
+
+    # The column gets the data as a hash. Without the test of the plugin, Active Record writes the JSON text at the
+    # save, and `JSON::GeneratorError` comes from there.
+    it 'raises an error for a value that JSON cannot hold, and keeps the cached file in the record' do
+      attacher = User.find(user.id).avatar_attacher
+      result = JSON.parse('{"original":{"id":"o.png","storage":"store","metadata":{"filename":"\udc00"}}}')
+
+      expect { attacher.lambda_save(result) }.to raise_error(Shrine::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
+    end
+
     it 'raises an error for a result that Shrine cannot load, and keeps the cached file in the record' do
       attacher = User.find(user.id).avatar_attacher
 
@@ -737,6 +756,23 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       expect(User.find(user.id).avatar_data).not_to include('big_secret')
       expect(User.find(user.id).avatar_attacher.derivatives.keys).to eql([:size40])
+    end
+
+    # Shrine raises `JSON::ParserError` for the first version, and `ArgumentError` for the second.
+    ['x', 1].each do |version|
+      it "raises the error of the plugin for the version #{version.inspect}, which Shrine cannot load" do
+        expect { attacher.lambda_save('versions' => [{ 'size40' => version }, { 'original' => original }]) }
+          .to raise_error(Shrine::Plugins::AwsLambda::Error)
+        expect(User.find(user.id).avatar.id).to eql('cached.png')
+      end
+    end
+
+    # The attacher loads this hash as one derivative, and then cannot give its data.
+    it 'raises the error of the plugin for derivatives that are one file' do
+      result = { 'original' => original.merge('derivatives' => size40) }
+
+      expect { attacher.lambda_save(result) }.to raise_error(Shrine::Plugins::AwsLambda::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
     end
 
     it 'stores a result with versions and no original file, which the attacher loads as derivatives' do

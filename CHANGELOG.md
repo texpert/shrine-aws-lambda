@@ -31,7 +31,7 @@
 - Refuse a Lambda callback request with a malformed body, where `lambda_authorize` raised an error [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Keep the `storages` hash that the uploader returns in the assembly as it is. The plugin wrote the upload options of a file into this hash, so the function could get them again with the next file [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Check the signature of a Lambda callback request before the plugin reads the class and the record of its context. A request with a wrong signature raised an error when its context named an unknown class, attachment or record [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
-- Keep the cached file in the record when Shrine cannot load the file data of the Lambda result. `lambda_save` then raises the error before the save [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- Keep the cached file in the record when Shrine cannot load the file data of the Lambda result, or when that data holds no file. `lambda_save` then raises `Shrine::Error` before the save [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - Correct the changelog link that the page of the gem on RubyGems shows, and the licence link of `README.md` [\#10](https://github.com/texpert/shrine-aws-lambda/pull/10) ([texpert](https://github.com/texpert))
 
 **Merged pull requests:**
