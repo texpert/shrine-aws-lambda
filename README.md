@@ -248,9 +248,11 @@ them.
 - **A large integer as the primary key.** The function gets the primary key of the record in JSON, and returns it. A
   JavaScript function changes some integers above 2**53 (9,007,199,254,740,992). The plugin then refuses each result
   for that record.
-- **A time as the primary key.** JSON holds a time with three decimals of a second with Active Support, and with whole
-  seconds without it. For a key with a smaller part of a second, `lambda_authorize` does not find the record, and it
-  raises the error of the model.
+- **A time as the primary key.** The function gets the primary key in JSON, and returns it. JSON holds a time as a
+  `String`, with three decimals of a second with Active Support, and with whole seconds without it.
+  `lambda_authorize` looks for the record with this `String`, and it raises the error of the model if the model does
+  not find the record. For example, Active Record does not find a key that has a part of a second below one
+  millisecond.
 - **A rollback in a callback of the model.** `lambda_save` saves the record inside the transaction of Shrine's
   `atomic_persist`, as the promotion of Shrine does. `raise ActiveRecord::Rollback` in an `after_save` callback thus
   does not roll the save back: `lambda_save` returns nil, and the record holds the stored file.
