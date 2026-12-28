@@ -134,6 +134,18 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
+  describe '.signing_key' do
+    let(:context) { { 'record' => ['User', 1], 'name' => 'avatar', 'file' => %w[cache a.png] } }
+
+    it 'reads the secret of Shrine for an uploader class that has no copy of the secret' do
+      Shrine.plugin :aws_lambda, settings.dup
+      early_uploader = Class.new(Shrine)
+      early_uploader.opts.delete(:signing_secret)
+
+      expect(described_class.signing_key(early_uploader, context)).to eql(signing_key({ context: context }.to_json))
+    end
+  end
+
   describe 'AttacherClassMethods' do
     before do
       configure_uploader_class(Shrine)
