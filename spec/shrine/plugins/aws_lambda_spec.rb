@@ -474,6 +474,12 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           end
         end
 
+        context 'when the record no longer has an attachment' do
+          it 'returns false' do
+            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key), body)).to be(false)
+          end
+        end
+
         context 'when the record holds another file than the function got' do
           it 'returns false' do
             user.update_column(:avatar_data, cached_data.to_json)
@@ -943,6 +949,17 @@ RSpec.describe Shrine::Plugins::AwsLambda do
                                            'versions' => [nil, { 'size40' => size40 }, nil, { 'original' => original }])
 
           expect(saved_avatar.keys).to eql(%i[size40 original])
+        end
+
+        it 'refuses the same callback request after the save' do
+          user.update_column(:avatar_data, { id: 'cached.png', storage: 'cache', metadata: {} }.to_json)
+          body = { context:  lambda_context('User', user.id, 'cached.png'),
+                   versions: [{ size40: size40 }, { original: original }] }.to_json
+          headers = signed_headers(body, signing_key(body))
+          attacher, result = LambdaUploader::Attacher.lambda_authorize(headers, body)
+          attacher.lambda_save(result)
+
+          expect(LambdaUploader::Attacher.lambda_authorize(headers, body)).to be(false)
         end
       end
     end
