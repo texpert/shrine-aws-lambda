@@ -924,8 +924,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
-  # Two private methods of the plugin had these names. A method of the application then replaced the method of the
-  # plugin.
+  # An application can define methods with these two names in its attacher class. The plugin names its own methods
+  # `lambda_uploaded_files` and `lambda_record_id`, so the methods of the application do not replace them.
   describe 'an attacher class with methods of its own that have the names uploaded_files and record_id' do
     let(:shrine) do
       stub_const('NamesUploader', Class.new(Shrine) do
