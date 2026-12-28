@@ -3,7 +3,6 @@
 require 'active_record'
 require 'shrine'
 require 'shrine/plugins/activerecord'
-require 'shrine/plugins/instrumentation'
 require 'shrine/plugins/sequel'
 require 'shrine/storage/s3'
 require 'shrine/plugins/aws_lambda'
