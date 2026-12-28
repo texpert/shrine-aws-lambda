@@ -643,12 +643,13 @@ RSpec.describe Shrine::Plugins::AwsLambda do
                                                                         get_upload_options:  nil,
                                                                         lambda_client:       client)
 
-      Shrine::Attacher.lambda_process('JsonUploader::Attacher', 'User', user.id, :avatar,
-                                      { 'id' => 'cached.png', 'storage' => 'cache' })
+      attacher = Shrine::Attacher.lambda_process('JsonUploader::Attacher', 'User', user.id, :avatar,
+                                                 { 'id' => 'cached.png', 'storage' => 'cache' })
 
       payload = JSON.parse(client.api_requests.last[:params][:payload])
       expect(payload.dig('context', 'file')).to eql(%w[cache cached.png])
       expect(payload.dig('attachment', 'metadata', 'key')).to eql(signing_key(payload.to_json))
+      expect(attacher.file.metadata).not_to have_key('key')
       expect(User.find(user.id).avatar_data).to eql('id' => 'cached.png', 'storage' => 'cache', 'metadata' => {})
     end
 
