@@ -65,9 +65,12 @@ class Shrine
       #
       # An uploader class gets a copy of the options of `Shrine` when the application defines it. A class from before
       # the load of the plugin thus has no copy of the secret, and the method then reads the option of `Shrine`.
+      #
+      # `JSON.generate` writes the message of the key. `to_json` can give another text when Active Support is loaded,
+      # for example an escape for `&`. The job and the endpoint must derive the same key in each process.
       def self.signing_key(shrine_class, context)
         secret = shrine_class.opts[:signing_secret] || Shrine.opts[:signing_secret]
-        message = [*context['record'], context['name'], *context['file']].to_json
+        message = JSON.generate([*context['record'], context['name'], *context['file']])
         OpenSSL::HMAC.hexdigest('SHA256', secret, message)
       end
 
@@ -148,8 +151,8 @@ class Shrine
           value.is_a?(Array) && value.size == 2
         end
 
-        # `JSON.parse` can give a value that `to_json` refuses: one half of a surrogate pair, or a number that is too
-        # large for a `Float`. `lambda_process` cannot send such a value, so the request is not from the function.
+        # `JSON.parse` can give a value that `JSON.generate` refuses: one half of a surrogate pair, or a number that is
+        # too large for a `Float`. `lambda_process` cannot send such a value, so the request is not from the function.
         # @return [String, nil] the signing key, or nil if the context holds such a value
         def context_signing_key(context)
           AwsLambda.signing_key(shrine_class, context)

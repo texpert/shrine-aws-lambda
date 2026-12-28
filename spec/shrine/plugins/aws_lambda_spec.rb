@@ -46,7 +46,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   # The key that the plugin derives for the context of a request body or of a function payload.
   def signing_key(json = body)
     context = JSON.parse(json)['context']
-    message = [*context['record'], context['name'], *context['file']].to_json
+    message = JSON.generate([*context['record'], context['name'], *context['file']])
     OpenSSL::HMAC.hexdigest('SHA256', 'the secret of the application', message)
   end
 
@@ -397,7 +397,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
-      # `JSON.parse` accepts one half of a surrogate pair, and `to_json` refuses the `String` that it gives.
+      # `JSON.parse` accepts one half of a surrogate pair, and `JSON.generate` refuses the `String` that it gives.
       context 'when a value of the context is one half of a surrogate pair' do
         let(:body) { { context: lambda_context('User', 1, 'a.png'), original: {} }.to_json }
 
@@ -408,6 +408,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           it "returns false for #{value}" do
             expect(Shrine::Attacher.lambda_authorize(headers, body.sub(valid) { invalid })).to be(false)
           end
+        end
+      end
+
+      # `JSON.parse` gives `Infinity` for this number, and `JSON.generate` refuses it.
+      context 'when the record id is a number that is too large for a Float' do
+        let(:body) { { context: lambda_context('User', 1, 'a.png'), original: {} }.to_json }
+
+        it 'returns false' do
+          expect(Shrine::Attacher.lambda_authorize(headers, body.sub('["User",1]') { '["User",1e400]' })).to be(false)
         end
       end
 
@@ -514,6 +523,16 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
           it 'derives the key from the signing secret, the record, the attachment name and the file' do
             message = ['User', user.id, 'avatar', 'cache', cached_data['id']].to_json
+            key = OpenSSL::HMAC.hexdigest('SHA256', 'the secret of the application', message)
+
+            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, key), body)).to be_a(Array)
+          end
+
+          # `to_json` of Active Support writes the `&` of this file id as an escape, and `JSON.generate` does not.
+          it 'derives the key from the JSON text that JSON.generate writes' do
+            user.update_column(:avatar_data, cached_data.merge('id' => 'R&D.png').to_json)
+            body = { context: lambda_context('User', user.id, 'R&D.png'), original: {} }.to_json
+            message = %(["User",#{user.id},"avatar","cache","R&D.png"])
             key = OpenSSL::HMAC.hexdigest('SHA256', 'the secret of the application', message)
 
             expect(Shrine::Attacher.lambda_authorize(signed_headers(body, key), body)).to be_a(Array)
