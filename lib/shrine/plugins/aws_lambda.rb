@@ -328,7 +328,8 @@ class Shrine
         #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
         #   the method does not store it.
         # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
-        #   file or a value that JSON cannot hold. The record then keeps its cached file.
+        #   file or a value that JSON cannot hold. The method also raises this error if the attacher cannot load the
+        #   data again in the form that the record gets. In each of these cases, the record keeps its cached file.
         # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
@@ -398,6 +399,10 @@ class Shrine
         # A `json` column gets the data as a hash, and the model writes its JSON text only at the save. The method
         # thus writes the data with `JSON.generate` first, which refuses a value that JSON cannot hold.
         #
+        # The record reads its data again from that JSON text, and the attacher can load the text in another way than
+        # it loaded the result. For example, the `derivatives` plugin reads a hash of that text as a file only when
+        # its id is a `String`. The method thus also loads the JSON form of the data into a second copy.
+        #
         # The message of an error of Shrine or of JSON can hold the data of the result, with the signing key. The method
         # thus raises the error of the plugin in place of each `StandardError` that is not an error of the plugin. The
         # new error holds the class of the first error in its message, and no text of that error. It has the backtrace
@@ -410,7 +415,7 @@ class Shrine
           raise Error, 'The Lambda result has no file data!' if files.empty?
 
           files.each { |file| file.metadata.delete('key') if file.metadata.is_a?(Hash) }
-          JSON.generate(loaded.data)
+          dup.load_data(JSON.parse(JSON.generate(loaded.data)))
           loaded
         rescue Error
           raise

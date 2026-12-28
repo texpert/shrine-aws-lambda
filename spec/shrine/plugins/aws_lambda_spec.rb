@@ -865,6 +865,23 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       expect(User.find(user.id).avatar.id).to eql('cached.png')
     end
 
+    # The record gets the data in the derivatives format. There the attacher reads a hash as a file only when its id
+    # is a `String`. Without the test of the plugin, `lambda_save` stores these two results, and the record cannot
+    # load them again.
+    it 'raises the error of the plugin for an original file with no other version, whose id is not a String' do
+      result = { 'versions' => [nil, { 'original' => original.merge('id' => 5) }] }
+
+      expect { attacher.lambda_save(result) }.to raise_error(Shrine::Plugins::AwsLambda::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
+    end
+
+    it 'raises the error of the plugin for a derivative that is a JSON String, whose id is not a String' do
+      result = { 'original' => original.merge('derivatives' => { 'size40' => size40.merge('id' => 5).to_json }) }
+
+      expect { attacher.lambda_save(result) }.to raise_error(Shrine::Plugins::AwsLambda::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
+    end
+
     it 'stores a result with versions and no original file, which the attacher loads as derivatives' do
       expect(attacher.lambda_save('versions' => [{ 'size40' => size40 }])).to be(true)
 
