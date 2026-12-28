@@ -287,7 +287,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
-      context 'when the body has no context' do
+      context 'when the body is not a JSON object with a context object' do
         ['', 'text', '[]', '{}', '{"context":[]}'].each do |malformed_body|
           it "returns false for #{malformed_body.inspect}" do
             expect(Shrine::Attacher.lambda_authorize(headers, malformed_body)).to be(false)
@@ -295,45 +295,64 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
-      # Each request has one defect and the signature of its own context, so only the check of that defect refuses it.
-      context 'when the context of a correctly signed request has one defect' do
+      context 'when the request is signed with the key of its context' do
         let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
 
         before { user.update_column(:avatar_data, cached_data.to_json) }
 
-        { 'a name that is not a String'       => { name: 1 },
-          'no name'                           => { name: nil },
-          'a record that is not a pair'       => { record: ['User'] },
-          'a class name that is not a String' => { record: [1, 1] },
-          'a file that is not a pair'         => { file: ['cache'] },
-          'a file id that is not a String'    => { file: ['cache', 1] },
-          'a callback URL that is not HTTP'   => { callback_url: 'ftp://example.com/lambda' },
-          'a callback URL with no host'       => { callback_url: 'http:/lambda' },
-          'a callback URL of 2,049 bytes'     => { callback_url: "https://example.com/#{'a' * 2029}" } }
-          .each do |defect, change|
-          it "returns false for #{defect}" do
-            body = { context: lambda_context('User', user.id, cached_data['id'], **change), original: {} }.to_json
+        # Each request has one defect and the signature for its own callback URL, so only the check of that defect
+        # refuses it.
+        context 'when the context has one defect' do
+          { 'a name that is not a String'       => { name: 1 },
+            'no name'                           => { name: nil },
+            'a record that is not a pair'       => { record: ['User'] },
+            'a class name that is not a String' => { record: [1, 1] },
+            'a callback URL that is not HTTP'   => { callback_url: 'ftp://example.com/lambda' },
+            'a callback URL with no host'       => { callback_url: 'http:/lambda' },
+            'a callback URL of 2,049 bytes'     => { callback_url: "https://example.com/#{'a' * 2029}" } }
+            .each do |defect, change|
+            it "returns false for #{defect}" do
+              body = { context: lambda_context('User', user.id, cached_data['id'], **change), original: {} }.to_json
 
-            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be(false)
+              expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be(false)
+            end
           end
         end
 
-        it 'accepts a callback URL of 2,048 bytes' do
-          context = lambda_context('User', user.id, cached_data['id'],
-                                   callback_url: "https://example.com/#{'a' * 2028}")
-          body = { context: context, original: {} }.to_json
+        # The comparison with the file of the record refuses these requests too. Thus no example can fail for the
+        # check of the `file` attribute alone.
+        context 'when the file of the context has a wrong format' do
+          { 'a file that is not a pair' => ['cache'], 'a file id that is not a String' => ['cache', 1] }
+            .each do |defect, file|
+            it "returns false for #{defect}" do
+              body = { context: lambda_context('User', user.id, cached_data['id'], file: file), original: {} }.to_json
 
-          expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be_a(Array)
+              expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be(false)
+            end
+          end
         end
 
-        # The signer of the spec cannot sign for these values, so the request has the signature for another URL.
-        [nil, 'not a URL', 'mailto:a@example.com', 'mailto:x', 'https://example.com/lambda?&a=1'].each do |url|
-          it "returns false for the callback URL #{url.inspect}" do
-            context = lambda_context('User', user.id, cached_data['id'], callback_url: url)
+        context 'when the callback URL of the context has 2,048 bytes' do
+          it 'returns the attacher and the result' do
+            context = lambda_context('User', user.id, cached_data['id'],
+                                     callback_url: "https://example.com/#{'a' * 2028}")
             body = { context: context, original: {} }.to_json
-            headers = signed_headers(body, signing_key(body), url: 'https://example.com/lambda')
 
-            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+            expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be_a(Array)
+          end
+        end
+
+        # The signer of the spec cannot sign for these values either, so each request has the signature for another
+        # URL.
+        context 'when the signer cannot sign for the callback URL of the context' do
+          [nil, 'not a URL', 'mailto:a@example.com', 'mailto:x', 'https://example.com/lambda?&a=1'].each do |url|
+            it "returns false for the callback URL #{url.inspect}" do
+              context = lambda_context('User', user.id, cached_data['id'], callback_url: url)
+              body = { context: context, original: {} }.to_json
+              headers = signed_headers(body, signing_key(body), url: 'https://example.com/lambda')
+
+              expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+            end
           end
         end
       end
