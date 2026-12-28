@@ -223,6 +223,29 @@ A Lambda function of your own must return the context of its payload with its re
 `record`, `name`, `file` and `callback_url` of the context, without a change. It refuses a result that lacks one of
 them.
 
+#### Limits
+
+- **One invocation for each cached file.** All invocations for one cached file get the same signing key. The plugin
+  stores the first result that arrives, and it refuses a later one. Start the function one time for each cached file.
+- **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
+  environments, each of them accepts a request that the function signed for the other.
+- **The form of the callback URL.** The plugin and the function must sign the same text for the URL. With the
+  [lambda-image-resize] function, the plugin refuses each request for a URL that breaks one of these rules, and
+  `lambda_process` raises no error for it:
+  - The host is in lower case, and the URL has no default port (`:443` for HTTPS, `:80` for HTTP).
+  - The path has no `//`, no `.` segment, no `..` segment and no `'`.
+  - In the query, only an ASCII letter, a digit, `-`, `_`, `.` and `~` are written as they are. Each other character
+    of a name or of a value is a percent escape with upper-case hexadecimal digits, for example `%2B` for `+`.
+- **A large integer as the primary key.** The function gets the primary key of the record in JSON, and returns it. A
+  JavaScript function changes some integers above 2**53 (9,007,199,254,740,992). The plugin then refuses each result
+  for that record.
+- **A time as the primary key.** JSON holds a time with three decimals of a second with Active Support, and with whole
+  seconds without it. For a key with a smaller part of a second, `lambda_authorize` does not find the record, and it
+  raises the error of the model.
+- **A rollback in a callback of the model.** `lambda_save` saves the record inside the transaction of Shrine's
+  `atomic_persist`, as the promotion of Shrine does. `raise ActiveRecord::Rollback` in an `after_save` callback thus
+  does not roll the save back: `lambda_save` returns nil, and the record holds the stored file.
+
 #### Usage
 
 Shrine-AWS-Lambda assemblies are built inside the `#lambda_process_versions` method in the `LambdaUploader` class:
