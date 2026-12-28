@@ -26,6 +26,9 @@ class Shrine
       class Error < Shrine::Error
       end
 
+      # The size of the longest callback URL that `lambda_authorize` accepts, in bytes.
+      CALLBACK_URL_LIMIT = 2048
+
       # If promoting was not yet overridden, it is set to automatically trigger
       # Lambda processing defined in `Shrine#lambda_process`.
       def self.configure(uploader, settings = {})
@@ -156,8 +159,13 @@ class Shrine
 
         # The function signs the URL that `lambda_process` sent. An uploader can override this URL, so the context holds
         # it.
+        #
+        # The URL comes from a request that is not authorised yet. The signer needs much time for a long path: its time
+        # can grow with the square of the number of path segments. Thus the method refuses a long URL.
         def http_url?(url)
-          uri = URI.parse(url.to_s)
+          return false unless url.is_a?(String) && url.bytesize <= CALLBACK_URL_LIMIT
+
+          uri = URI.parse(url)
           uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
         rescue URI::Error
           false

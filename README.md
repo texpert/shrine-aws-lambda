@@ -204,6 +204,7 @@ it stores. An application that stores its own value in this field must use anoth
 Processing itself happens asynchronously - the invoked Lambda function will issue a PUT HTTP request to the  
 `:callback_url`, specified in the Shrine's initializer, with the request's payload containing the processing  
 results. If the uploader overrides `callbackURL` in the assembly, the function sends its request to that URL.
+A callback URL can have 2,048 bytes at most: the plugin refuses the request of the function for a longer URL.
 
 The request should be intercepted by an endpoint at this URL, and its payload transferred to the 
 `lambda_save` method on successful request authorization. 

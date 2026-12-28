@@ -292,12 +292,22 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           'a file that is not a pair'         => { file: ['cache'] },
           'a file id that is not a String'    => { file: ['cache', 1] },
           'a callback URL that is not HTTP'   => { callback_url: 'ftp://example.com/lambda' },
-          'a callback URL with no host'       => { callback_url: 'http:/lambda' } }.each do |defect, change|
+          'a callback URL with no host'       => { callback_url: 'http:/lambda' },
+          'a callback URL of 2,049 bytes'     => { callback_url: "https://example.com/#{'a' * 2029}" } }
+          .each do |defect, change|
           it "returns false for #{defect}" do
             body = { context: lambda_context('User', user.id, cached_data['id'], **change), original: {} }.to_json
 
             expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be(false)
           end
+        end
+
+        it 'accepts a callback URL of 2,048 bytes' do
+          context = lambda_context('User', user.id, cached_data['id'],
+                                   callback_url: "https://example.com/#{'a' * 2028}")
+          body = { context: context, original: {} }.to_json
+
+          expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be_a(Array)
         end
 
         # The signer of the spec cannot sign for these values, so the request has the signature for another URL.
