@@ -137,6 +137,19 @@ class Shrine
           holds_file?(attacher, context['file']) && [attacher, result]
         end
 
+        # `lambda_process` calls this method before it starts the function. The function signs its request for the
+        # callback URL, and `lambda_authorize` calculates the same signature. The method thus signs an empty request
+        # for the URL, with a key and a date of its own.
+        # @param [Object] url the callback URL, in the form that the context of the function holds
+        # @return [Boolean] false if `lambda_authorize` refuses each request for this callback URL: the value is not an
+        #   HTTP URL with a host, it has more than 2,048 bytes, or the signer cannot sort its query
+        def lambda_callback_url?(url)
+          return false unless http_url?(url)
+
+          signer = build_signer(%w[id 20200101 region service], 'key')
+          !calculate_signature(signer, '20200101T000000Z', '', url).nil?
+        end
+
         private
 
         # The function sends JSON in UTF-8. `JSON.parse` keeps a byte sequence that is not valid UTF-8, and Ruby raises
@@ -275,6 +288,8 @@ class Shrine
         # `invocation_type`: 'Event' in the `invoke` call). The results will be sent by Lambda by HTTP requests to
         # the callback URL.
         # @return [nil]
+        # @raise [Shrine::Error] before the invocation, if `lambda_authorize` refuses each request for the callback
+        #   URL. Without this error, the function works and the application then refuses its result.
         def lambda_process
           cached_file = copy_of_cached_file
           assembly = lambda_default_values
@@ -284,6 +299,11 @@ class Shrine
           raise Error, "Function #{function} not available on Lambda!" unless function_available?(function)
 
           assembly[:context] = lambda_context(cached_file, assembly[:callbackURL])
+          # The message does not hold the URL, which can hold a secret of the application.
+          unless self.class.lambda_callback_url?(assembly[:context]['callback_url'])
+            raise Error, 'The callback URL is not valid: `lambda_authorize` refuses each request for it!'
+          end
+
           prepare_assembly(assembly, cached_file, context)
 
           response = lambda_client.invoke(function_name:   function,

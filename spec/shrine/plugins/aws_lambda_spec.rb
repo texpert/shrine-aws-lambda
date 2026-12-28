@@ -29,7 +29,11 @@ end
 RSpec.describe Shrine::Plugins::AwsLambda do
   let(:filename) { 'some_file.png' }
   let(:shrine) { Class.new(Shrine) }
-  let(:settings) { Shrine::Plugins::AwsLambda::SETTINGS.merge(signing_secret: 'the secret of the application') }
+  # The values of `SETTINGS` are no valid options: `lambda_process` refuses the callback URL `:required`.
+  let(:settings) do
+    Shrine::Plugins::AwsLambda::SETTINGS.merge(signing_secret: 'the secret of the application',
+                                               callback_url:   'https://example.com/lambda')
+  end
   let(:user) { user_class.new }
   let(:user_class) do
     user_class = stub_const('User', Class.new(ActiveRecord::Base))
@@ -1170,6 +1174,34 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
         expect(payload['callbackURL']).to eql('https://example.com/other')
         expect(payload.dig('context', 'callback_url')).to eql('https://example.com/other')
+      end
+
+      # `lambda_authorize` refuses each request for such a URL, so the application would lose the result.
+      { 'nil'                                 => nil,
+        'a text that is no URL'               => 'not a URL',
+        'a URL that is no HTTP URL'           => 'mailto:a@example.com',
+        'a URL of more than 2,048 bytes'      => "https://example.com/#{'a' * 2029}",
+        'a query that the signer cannot sort' => 'https://example.com/lambda?a=1&&b=2' }.each do |name, url|
+        it "raises an error and starts no function when the callback URL is #{name}" do
+          allow_any_instance_of(LambdaUploader)
+            .to receive(:lambda_process_versions).and_return(function: 'Resize', callbackURL: url)
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+          expect { user.save! }.to raise_error(Shrine::Plugins::AwsLambda::Error, /callback URL/)
+          expect(aws_lambda_client.api_requests).to be_empty
+        end
+      end
+
+      it 'starts the function for a callback URL of 2,048 bytes' do
+        url = "https://example.com/#{'a' * 2028}"
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', callbackURL: url)
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        expect(aws_lambda_client.api_requests.size).to be(1)
       end
     end
 
