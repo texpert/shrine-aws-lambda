@@ -197,6 +197,16 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
+  describe '.lambda_client' do
+    it 'gives the client nil in place of a credential or a region with the value false' do
+      shrine.plugin :aws_lambda, callback_url: 'some_url', signing_secret: 'a secret', access_key_id: false,
+                                 secret_access_key: false, region: false
+      expect(Aws::Lambda::Client).to receive(:new).with({ access_key_id: nil, secret_access_key: nil, region: nil })
+
+      shrine.lambda_client
+    end
+  end
+
   describe 'AttacherClassMethods' do
     before do
       configure_uploader_class(Shrine)

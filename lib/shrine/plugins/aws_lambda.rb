@@ -455,13 +455,16 @@ class Shrine
 
       module ClassMethods
         # Creates a new AWS Lambda client
+        #
+        # `configure` also stores a known option with the value false. The client can raise `NoMethodError` for such
+        # a credential or region, so the client gets nil in its place, as for an option that is not set.
         # @param (see Aws::Lambda::Client#initialize)
         def lambda_client(access_key_id:     opts[:access_key_id],
                           secret_access_key: opts[:secret_access_key],
                           region:            opts[:region], **args)
-          Aws::Lambda::Client.new(args.merge!(access_key_id:     access_key_id,
-                                              secret_access_key: secret_access_key,
-                                              region:            region))
+          Aws::Lambda::Client.new(args.merge!(access_key_id:     access_key_id || nil,
+                                              secret_access_key: secret_access_key || nil,
+                                              region:            region || nil))
         end
 
         # Memoize and returns a list of your Lambda functions. For each function, the
