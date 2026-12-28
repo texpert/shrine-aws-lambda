@@ -1000,6 +1000,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(storages['store']).to eql(name: 'store', prefix: nil)
       end
 
+      it 'raises an error and starts no function when the uploader gives nil as the storages' do
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: nil)
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+        expect { user.save! }.to raise_error(NoMethodError)
+        expect(aws_lambda_client.api_requests).to be_empty
+      end
+
       it 'passes the callback URL that the uploader sets, also in the context' do
         allow_any_instance_of(LambdaUploader)
           .to receive(:lambda_process_versions).and_return(function: 'Resize', callbackURL: 'https://example.com/other')
