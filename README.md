@@ -231,9 +231,9 @@ them.
   no longer holds the cached file, and the plugin refuses each other one. Start the function one time for each cached
   file of each attachment.
 - **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
-  environments, each of them can accept a request that the function signed for the other. It accepts such a request
-  when its own record with the same class and primary key holds the same cached file. For example, a copy of the
-  database of the other environment holds such records.
+  environments, each of them can accept a request that the function signed for the other. An environment accepts
+  such a request when its record with the same class and primary key holds the same cached file in the same
+  attachment. For example, a staging database that is a copy of the production database holds such records.
 - **The form of the callback URL.** The plugin and the function must sign the same text for the URL, and they write
   some URLs in different forms. For a URL that breaks one of the rules below, the application can lose each result.
   `lambda_process` raises an error only for some of those URLs. The rules cover the usual forms of a URL, and not
