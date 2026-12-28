@@ -307,7 +307,7 @@ class Shrine
         # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
-          column_value = result_column_data(result)
+          column_value = loaded_result(result).column_data
           saved = atomic_persist { record.__send__(:"#{attribute}=", column_value) }
           reload if saved
           saved
@@ -369,6 +369,14 @@ class Shrine
         #
         # The function copies the metadata of the cached file, with the signing key, into the original file. Another
         # function can copy it into each file, so the method deletes the key from each file of the copy.
+        #
+        # A `json` column gets the data as a hash, and the model writes its JSON text only at the save. The method
+        # thus writes the data with `JSON.generate` first, which refuses a value that JSON cannot hold.
+        #
+        # The message of an error of Shrine or of JSON can hold the data of the result, with the signing key. The method
+        # thus raises the error of the plugin in place of each `StandardError` that is not an error of the plugin. The
+        # new error holds the class of the first error in its message, and no text of that error. It has the backtrace
+        # of the first error and no cause.
         # @return [Shrine::Attacher] the copy of the attacher, with the files of the result
         def loaded_result(result)
           loaded = dup
@@ -377,23 +385,12 @@ class Shrine
           raise Error, 'The Lambda result has no file data!' if files.empty?
 
           files.each { |file| file.metadata.delete('key') if file.metadata.is_a?(Hash) }
-          loaded
-        end
-
-        # A `json` column gets the data as a hash, and the model writes its JSON text only at the save. The method
-        # thus writes the data with `JSON.generate` first, which refuses a value that JSON cannot hold.
-        #
-        # For some data, Shrine or the plugin raises an error of another class than `Shrine::Error`, for example
-        # `JSON::ParserError`. Each such error becomes the error of the plugin.
-        # @return [String, Hash] the data of the result in the format of the column
-        def result_column_data(result)
-          loaded = loaded_result(result)
           JSON.generate(loaded.data)
-          loaded.column_data
-        rescue Shrine::Error
+          loaded
+        rescue Error
           raise
         rescue StandardError => e
-          raise Error, "Shrine cannot load the file data of the Lambda result: #{e.message}"
+          raise Error, "The file data of the Lambda result is not valid (#{e.class})", e.backtrace, cause: nil
         end
 
         # The `versions` and the `derivatives` plugins load a hash or an array, which can hold more of them and no file.

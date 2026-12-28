@@ -1191,7 +1191,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           user.update_column(:avatar_data, cached_data)
           attacher = User.find(user.id).avatar_attacher
 
-          expect { attacher.lambda_save('context' => context) }.to raise_error(Shrine::Error)
+          expect { attacher.lambda_save('context' => context) }
+            .to raise_error(Shrine::Plugins::AwsLambda::Error, 'The Lambda result has no file data!')
           expect(User.find(user.id).avatar_data).to eql(cached_data)
         end
 
@@ -1201,6 +1202,32 @@ RSpec.describe Shrine::Plugins::AwsLambda do
             expect { user.avatar_attacher.lambda_save(result.merge('context' => context)) }
               .to raise_error(Shrine::Error)
           end
+        end
+      end
+
+      # Shrine writes the data that it cannot load, with the signing key, into the message of its error.
+      context 'when the attacher cannot load the file data of the result' do
+        it 'raises an error with the backtrace of the error of Shrine, and without its text or a cause' do
+          result = { 'context' => context, 'original' => original.except('storage') }
+
+          expect { user.avatar_attacher.lambda_save(result) }.to raise_error(
+            an_instance_of(Shrine::Plugins::AwsLambda::Error)
+              .and(having_attributes(message:   'The file data of the Lambda result is not valid (Shrine::Error)',
+                                     backtrace: start_with(a_string_including('shrine/uploaded_file.rb')),
+                                     cause:     nil))
+          )
+        end
+      end
+
+      context 'when the column serializer of the application raises an error' do
+        it 'raises that error' do
+          serializer = Class.new do
+            def self.load(text) = JSON.parse(text)
+            def self.dump(_data) = raise(IOError, 'The key service does not answer')
+          end
+          attacher = User.find(user.id).avatar_attacher(column_serializer: serializer)
+
+          expect { attacher.lambda_save('context' => context, 'original' => original) }.to raise_error(IOError)
         end
       end
 
