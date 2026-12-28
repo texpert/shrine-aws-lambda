@@ -341,18 +341,17 @@ class Shrine
         # @return [Hash] the versions data hashes, or the single file data hash, without the signing key
         def lambda_file_data(result)
           versions = result['versions']
-          if versions
-            # The function can send null in the place of a version that it could not make.
-            data = versions.compact.reduce(:merge!)
-            files = data.values
-          else
-            data = result['original'] || result.except('context')
-            files = [data]
-          end
+          # The function can send null in the place of a version that it could not make.
+          data = versions ? versions.compact.reduce(:merge!) : result['original'] || result.except('context')
+          # The attacher also loads a JSON `String`, and a `json` column then stores that `String` as it is.
+          raise Error, 'The Lambda result has no file data!' unless data.is_a?(Hash)
+
           # The function copies the metadata of the cached file, with the signing key, into the original file. Another
           # function can copy it into each file.
-          files.each { |file| file&.dig('metadata')&.delete('key') }
-
+          (versions ? data.values : [data]).each do |file|
+            metadata = file['metadata'] if file.is_a?(Hash)
+            metadata.delete('key') if metadata.is_a?(Hash)
+          end
           data
         end
 

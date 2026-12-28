@@ -682,6 +682,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       expect(Shrine::Attacher.lambda_authorize(signed_headers(body, 'other'), body)).to be(false)
     end
 
+    it 'raises an error for a version that is a JSON String, and keeps the cached file in the record' do
+      attacher = User.find(user.id).avatar_attacher
+      version = { 'id' => 'size40.png', 'storage' => 'store', 'metadata' => {} }.to_json
+
+      expect { attacher.lambda_save('versions' => [version]) }.to raise_error(Shrine::Error)
+      expect(User.find(user.id).avatar.id).to eql('cached.png')
+    end
+
     it 'raises an error for a result that Shrine cannot load, and keeps the cached file in the record' do
       attacher = User.find(user.id).avatar_attacher
 
