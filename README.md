@@ -215,6 +215,10 @@ the function returns with its result. Then, the calculated signature is compared
 `Authorization` header AWS Lambda signature. Only after this check, the plugin reads the record that the context names.
 It refuses the request if the record no longer holds the file that the function got.
 
+A Lambda function of your own must return the context of its payload with its result. The plugin needs the attributes
+`record`, `name`, `file` and `callback_url` of the context, without a change. It refuses a result that lacks one of
+them.
+
 #### Usage
 
 Shrine-AWS-Lambda assemblies are built inside the `#lambda_process_versions` method in the `LambdaUploader` class:
