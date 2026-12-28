@@ -319,7 +319,7 @@ class Shrine
 
         # The endpoint calls this method with the `result` hash, after `lambda_authorize` accepted the request. The
         # result holds an array with the data hash of each version, or the data hash of one file. The function sends
-        # one file when it made no versions and only moved the original file to the target storage.
+        # one file when it made no versions and only copied the original file to the target storage.
         #
         # Loads the file data of the result into a copy of the attacher, and deletes the signing key from the metadata
         # of each file of that copy. A file that the copy loads from a hash shares its metadata hash with `result`, so
