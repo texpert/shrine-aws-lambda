@@ -34,7 +34,8 @@ class Shrine
       # job (`README.md`, "Backgrounding").
       def self.configure(uploader, settings = {})
         SETTINGS.each do |key, value|
-          # An empty `signing_secret` gives a signing key that a visitor can compute.
+          # An empty `signing_secret` gives a signing key that a visitor can compute. An empty `callback_url` gives
+          # the function no URL for its result.
           missing = value == :required && settings[key].to_s.empty?
           raise Error, "The :#{key} option is required for Lambda plugin" if missing
 

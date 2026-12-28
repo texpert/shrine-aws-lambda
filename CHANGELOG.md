@@ -9,6 +9,7 @@
 - The gem needs Ruby 3.3 or later and Shrine 3.11 or later [\#6](https://github.com/texpert/shrine-aws-lambda/pull/6) ([texpert](https://github.com/texpert))
 - The plugin needs the new option `signing_secret`. It derives the signing key of a Lambda callback request from this secret, and no longer stores the key in the record. The application refuses the result of a function that started before the upgrade [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 - A callback URL can have 2,048 bytes at most. The plugin refuses a Lambda callback request for a longer URL [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- The plugin raises an error for an empty `callback_url` option, which it accepted before [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 
 **Fixed bugs:**
 

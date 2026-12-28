@@ -115,6 +115,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
                               'The :signing_secret option is required for Lambda plugin')
       end
     end
+
+    context 'when the callback URL is empty' do
+      it 'raises an error' do
+        expect { shrine.plugin :aws_lambda, callback_url: '', signing_secret: 'a secret' }
+          .to raise_exception(Shrine::Plugins::AwsLambda::Error,
+                              'The :callback_url option is required for Lambda plugin')
+      end
+    end
   end
 
   describe '#load_dependencies' do
