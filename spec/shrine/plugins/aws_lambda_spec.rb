@@ -359,13 +359,13 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           end
         end
 
-        # The comparison with the file of the record refuses these requests too. Thus no example can fail for the
-        # check of the `file` attribute alone.
+        # The record of these requests does not exist. Without the test of the file, `lambda_authorize` looks for
+        # the record and raises the error of the model.
         context 'when the file of the context has a wrong format' do
           { 'a file that is not a pair' => ['cache'], 'a file id that is not a String' => ['cache', 1] }
             .each do |defect, file|
             it "returns false for #{defect}" do
-              body = { context: lambda_context('User', user.id, cached_data['id'], file: file), original: {} }.to_json
+              body = { context: lambda_context('User', 0, cached_data['id'], file: file), original: {} }.to_json
 
               expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be(false)
             end
