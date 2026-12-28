@@ -287,7 +287,7 @@ class LambdaUploader < Uploader
     assembly = { function: 'ImageResizeOnDemand' } # Here the AWS Lambda function name is specified
 
     # Check if the original file format is a image format supported by the Sharp.js library
-    if %w[image/gif image/jpeg image/pjpeg image/png image/svg+xml image/tiff image/x-tiff image/webm]
+    if %w[image/gif image/jpeg image/pjpeg image/png image/svg+xml image/tiff image/x-tiff image/webp]
       .include?(io&.data&.dig('metadata', 'mime_type'))
       case context[:name]
         when :avatar
