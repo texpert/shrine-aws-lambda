@@ -69,7 +69,7 @@ and will store the list into the `Shrine.opts[:lambda_function_list]` for furthe
 
 # ...
 
-  shrine.plugin :aws_lambda, s3_options.merge(callback_url:   "https://#{ENV.fetch('APP_HOST')}/lambda",
+  Shrine.plugin :aws_lambda, s3_options.merge(callback_url:   "https://#{ENV.fetch('APP_HOST')}/lambda",
                                               signing_secret: signing_secret)
   Shrine.lambda_function_list
 ```
