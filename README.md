@@ -347,6 +347,9 @@ These options could be overridden in the `LambdaUploader` specifying them as the
   end
 ```
 
+A key of the `assembly` hash, or of a hash in `storages`, can be a `Symbol` or a `String`. The plugin reads
+`'callbackURL'` as `:callbackURL`.
+
 Your `storages` hash replaces the default one, so name each storage that the function reads or writes. The
 [lambda-image-resize] function also needs the `:acl` upload option of each storage that it writes to. Thus add
 `other_store` to the `upload_options` plugin of the uploader.

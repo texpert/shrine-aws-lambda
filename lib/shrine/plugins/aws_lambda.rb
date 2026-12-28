@@ -291,10 +291,12 @@ class Shrine
         # @return [nil]
         # @raise [Shrine::Error] before the invocation, if `lambda_authorize` refuses each request for the callback
         #   URL. Without this error, the function works and the application then refuses its result.
+        # @raise [Shrine::Error] before the invocation, if the record in the database does not hold the file of the
+        #   attacher, for example after an assignment that is not saved. Call the method after the save of the record.
+        # @raise the error of the model, before the invocation, if the record is not in the database
         def lambda_process
           cached_file = copy_of_cached_file
-          assembly = lambda_default_values
-          assembly.merge!(store.lambda_process_versions(cached_file, context))
+          assembly = lambda_assembly(cached_file)
           function = assembly.delete(:function)
           raise Error, 'No Lambda function specified!' unless function
           raise Error, "Function #{function} not available on Lambda!" unless function_available?(function)
@@ -304,6 +306,8 @@ class Shrine
           unless self.class.lambda_callback_url?(assembly[:context]['callback_url'])
             raise Error, 'The callback URL is not valid: `lambda_authorize` refuses each request for it!'
           end
+
+          raise Error, 'The record in the database does not hold this file!' unless lambda_record_holds?(cached_file)
 
           prepare_assembly(assembly, cached_file, context)
 
@@ -446,6 +450,37 @@ class Shrine
           end
         end
 
+        # The default values have `Symbol` keys. A `String` key of the uploader, such as `'callbackURL'`, does not
+        # replace the `Symbol` key of the same name in a merge. The payload then holds the attribute two times, and
+        # the function reads the second one. The method thus changes each `String` key of the hash of the uploader
+        # to a `Symbol`.
+        #
+        # Version 3 of the `json` gem raises an error for a payload that holds an attribute two times. The message of
+        # that error holds the payload, with the signing key.
+        # @return [Hash] the default values, with the values of `lambda_process_versions` of the uploader
+        def lambda_assembly(cached_file)
+          lambda_default_values.merge!(lambda_symbol_keys(store.lambda_process_versions(cached_file, context)))
+        end
+
+        # @return [Object] a copy of the object. In the copy of a hash, each `String` key is a `Symbol`.
+        def lambda_symbol_keys(object)
+          return object.dup unless object.is_a?(Hash)
+
+          object.transform_keys { |key| key.is_a?(String) ? key.to_sym : key }
+        end
+
+        # The function returns its result for the record in the database. `lambda_authorize` accepts the result only
+        # while that record holds the file that the function got. The attacher can hold a file that the record in
+        # the database does not hold. Examples are the file of a new record, and a file that the application assigned
+        # and did not save. The method thus reads the record again, which costs one query.
+        # @return [Boolean] true if the record in the database holds the cached file
+        # @raise the error of the model if the record is not in the database
+        def lambda_record_holds?(cached_file)
+          stored = self.class.__send__(:find_record, record.class, lambda_record_id)
+          attacher = stored.__send__(:"#{name}_attacher")
+          self.class.__send__(:holds_file?, attacher, [cached_file.storage_key.to_s, cached_file.id])
+        end
+
         def lambda_default_values
           { callbackURL:    Shrine.opts[:callback_url],
             copy_original:  true,
@@ -474,8 +509,9 @@ class Shrine
         def prepare_assembly(assembly, cached_file, context)
           assembly[:path] = store.generate_location(cached_file, metadata: cached_file.metadata, context: context)
           # The uploader can return the same `storages` hash for each file. The upload options of one file go into a
-          # copy, so that the function does not get them with the next file.
-          assembly[:storages] = assembly[:storages].transform_values(&:dup)
+          # copy, so that the function does not get them with the next file. The copy of a storage hash has a
+          # `Symbol` in place of each `String` key, so `:upload_options` replaces an `'upload_options'` of the uploader.
+          assembly[:storages] = assembly[:storages].transform_values { |storage| lambda_symbol_keys(storage) }
           assembly[:storages].each do |s|
             upload_options = get_upload_options(cached_file, context, s)
             s[1][:upload_options] = upload_options if upload_options

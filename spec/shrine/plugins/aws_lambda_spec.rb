@@ -1221,8 +1221,10 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       # `to_json` of Active Support writes a `Time` in another form than `JSON.generate` does.
+      # No record of the database has the stubbed id, so the example also stubs the read of that record.
       it 'derives the key from the form of the record id that the function gets' do
-        allow_any_instance_of(LambdaUploader::Attacher).to receive(:lambda_record_id).and_return(Time.utc(2026, 1, 2))
+        allow_any_instance_of(LambdaUploader::Attacher)
+          .to receive_messages(lambda_record_id: Time.utc(2026, 1, 2), lambda_record_holds?: true)
         aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
 
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
@@ -1271,6 +1273,92 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         user.save!
 
         expect(aws_lambda_client.api_requests.size).to be(1)
+      end
+
+      it 'reads a String key of the uploader hash as the Symbol key of the same name' do
+        allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions)
+          .and_return(function: 'Resize', 'callbackURL' => 'https://example.com/other', 'copy_original' => false)
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        text = aws_lambda_client.api_requests.last[:params][:payload]
+        payload = JSON.parse(text)
+        expect(payload.dig('context', 'callback_url')).to eql('https://example.com/other')
+        expect(payload).to include('callbackURL' => 'https://example.com/other', 'copy_original' => false)
+        expect(%w[callbackURL copy_original].map { |key| text.scan("\"#{key}\":").size }).to eql([1, 1])
+      end
+
+      it 'starts the function that the uploader names with a String key' do
+        allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions).and_return('function' => 'Resize')
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        expect(aws_lambda_client.api_requests.last[:params][:function_name]).to eql('Resize')
+      end
+
+      it 'writes the upload options into the storages that the uploader returns with a String key' do
+        storages = { 'cache' => { name: 'other-cache', prefix: nil }, 'store' => { name: 'other-store', prefix: nil } }
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', 'storages' => storages)
+        allow_any_instance_of(LambdaUploader::Attacher).to receive(:get_upload_options).and_return(acl: 'public-read')
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        text = aws_lambda_client.api_requests.last[:params][:payload]
+        expect(JSON.parse(text).dig('storages', 'store')).to eql('name' => 'other-store', 'prefix' => nil,
+                                                                 'upload_options' => { 'acl' => 'public-read' })
+        expect(text.scan('"storages":').size).to be(1)
+      end
+
+      it 'replaces the upload options that the uploader gives with a String key in a storage hash' do
+        store = { 'name' => 'other-store', 'upload_options' => { 'acl' => 'private' } }
+        allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions)
+          .and_return(function: 'Resize', storages: { 'cache' => { 'name' => 'other-cache' }, 'store' => store })
+        allow_any_instance_of(LambdaUploader::Attacher).to receive(:get_upload_options).and_return(acl: 'public-read')
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        text = aws_lambda_client.api_requests.last[:params][:payload]
+        expect(JSON.parse(text).dig('storages', 'store'))
+          .to eql('name' => 'other-store', 'upload_options' => { 'acl' => 'public-read' })
+        expect(text.scan('"upload_options":').size).to be(2)
+        expect(store).to eql('name' => 'other-store', 'upload_options' => { 'acl' => 'private' })
+      end
+
+      context 'when the record in the database does not hold the file of the attacher' do
+        before { aws_lambda_client.stub_responses(:invoke, { status_code: 202 }) }
+
+        it 'raises an error and starts no function for an assignment that is not saved' do
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+          user.save!
+          user.avatar = FakeIO.new('other file', filename: filename, content_type: 'image/png')
+
+          expect { user.avatar_attacher.lambda_process }
+            .to raise_error(Shrine::Plugins::AwsLambda::Error, /does not hold this file/)
+          expect(aws_lambda_client.api_requests.size).to be(1)
+        end
+
+        it 'raises the error of the model and starts no function for a new record' do
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+          expect { user.avatar_attacher.lambda_process }.to raise_error(ActiveRecord::RecordNotFound)
+          expect(aws_lambda_client.api_requests).to be_empty
+        end
+
+        it 'starts the function for the file that the record holds after the save' do
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+          user.save!
+
+          expect { user.avatar_attacher.lambda_process }.to change { aws_lambda_client.api_requests.size }.from(1).to(2)
+        end
       end
     end
 
