@@ -1425,6 +1425,23 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           expect { user.avatar_attacher.lambda_process }.to raise_error(ActiveRecord::RecordNotFound)
           expect(aws_lambda_client.api_requests).to be_empty
         end
+
+        # The write through the raw connection does not clear the query cache of Active Record, like a write of
+        # another process.
+        it 'raises an error and starts no function when the query cache holds an older row of the record' do
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+          user.save!
+          other = { id: 'other.png', storage: 'cache', metadata: {} }.to_json
+
+          ActiveRecord::Base.cache do
+            attacher = User.find(user.id).avatar_attacher
+            ActiveRecord::Base.connection.raw_connection.execute("UPDATE users SET avatar_data = '#{other}'")
+
+            expect { attacher.lambda_process }
+              .to raise_error(Shrine::Plugins::AwsLambda::Error, /does not hold this file/)
+          end
+          expect(aws_lambda_client.api_requests.size).to be(1)
+        end
       end
     end
 

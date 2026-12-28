@@ -502,9 +502,16 @@ class Shrine
         # @return [Boolean] true if the record in the database holds the cached file
         # @raise the error of the model if the record is not in the database
         def lambda_record_holds?(cached_file)
-          stored = self.class.__send__(:find_record, record.class, lambda_record_id)
+          stored = lambda_uncached { self.class.__send__(:find_record, record.class, lambda_record_id) }
           attacher = stored.__send__(:"#{name}_attacher")
           self.class.__send__(:holds_file?, attacher, [cached_file.storage_key.to_s, cached_file.id])
+        end
+
+        # In a request or a job of Rails, the query cache of Active Record can hold the row of an earlier read of the
+        # record. The block must read the row of the database, so the method runs the block without that cache. A
+        # Sequel model class does not have the method `uncached`, and the method then only runs the block.
+        def lambda_uncached(&)
+          record.class.respond_to?(:uncached) ? record.class.uncached(&) : yield
         end
 
         def lambda_default_values
