@@ -1116,6 +1116,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           expect(saved_avatar.keys).to eql(%i[size40 original])
         end
 
+        it 'removes the signing key from the metadata of each version' do
+          version = size40.merge('metadata' => { 'key' => 'big_secret' })
+          user.avatar_attacher.lambda_save('context'  => context,
+                                           'versions' => [{ 'size40' => version }, { 'original' => original }])
+
+          expect(saved_avatar[:size40].metadata).to eql({})
+          expect(saved_avatar[:original].metadata).to eql(metadata)
+        end
+
         it 'stores the versions of a result with no original file' do
           user.avatar_attacher.lambda_save('context' => context, 'versions' => [{ 'size40' => size40 }])
 

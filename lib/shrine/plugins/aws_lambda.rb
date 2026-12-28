@@ -285,7 +285,7 @@ class Shrine
         # processed file versions data hashes, or a single file data hash, if there were no versions and the original
         # attached file was just moved to the target storage bucket.
         #
-        # Deletes the signing key, which the function copies into the original file's metadata. Converts the file data
+        # Deletes the signing key from the metadata of each file of the result. Converts the file data
         # to the format of the column (a JSON string, or a hash for a `json` or `jsonb` column), and writes it into the
         # `attribute` of the Shrine attacher's record.
         #
@@ -344,11 +344,14 @@ class Shrine
           if versions
             # The function can send null in the place of a version that it could not make.
             data = versions.compact.reduce(:merge!)
-            original = data['original']
+            files = data.values
           else
-            data = original = result['original'] || result.except('context')
+            data = result['original'] || result.except('context')
+            files = [data]
           end
-          original&.dig('metadata')&.delete('key')
+          # The function copies the metadata of the cached file, with the signing key, into the original file. Another
+          # function can copy it into each file.
+          files.each { |file| file&.dig('metadata')&.delete('key') }
 
           data
         end
