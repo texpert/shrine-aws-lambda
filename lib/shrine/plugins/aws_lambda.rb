@@ -286,6 +286,8 @@ class Shrine
         #   the method does not store it.
         # @raise [Shrine::Error] if Shrine cannot load the file data of the result. The record then keeps its cached
         #   file.
+        # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
+        #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
           data = lambda_file_data(result)
           check_file_data(data)
