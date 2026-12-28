@@ -188,14 +188,25 @@ class Shrine
           return false unless credential.size == 5 && credential.none?(&:empty?)
 
           signer = build_signer(credential, signing_key, headers['x-amz-security-token'])
-          signature = signer.sign_request(http_method: 'PUT',
-                                          url:         url,
-                                          headers:     { 'X-Amz-Date' => headers['X-Amz-Date'] },
-                                          body:        body)
-          calculated_signature = auth_header_hash(signature.headers['authorization'])['Signature']
+          calculated_signature = calculate_signature(signer, headers['X-Amz-Date'], body, url)
+          return false unless calculated_signature
 
           # The time of this comparison does not depend on the number of equal bytes.
           OpenSSL.secure_compare(incoming_auth_header['Signature'].to_s, calculated_signature)
+        end
+
+        # The date and the URL come from a request that is not authorised yet. The signer writes the date into its
+        # `Authorization` header, so a split of that header can lose the signature: the method reads the signature at
+        # the end of the header. The signer raises `ArgumentError` for a query that it cannot sort.
+        # @return [String, nil] the signature of the request, or nil if the signer cannot sign the request
+        def calculate_signature(signer, date, body, url)
+          signature = signer.sign_request(http_method: 'PUT',
+                                          url:         url,
+                                          headers:     { 'X-Amz-Date' => date },
+                                          body:        body)
+          signature.headers['authorization'][/Signature=(\h+)\z/, 1]
+        rescue ArgumentError
+          nil
         end
 
         def build_signer(headers, secret_access_key, security_token = nil)

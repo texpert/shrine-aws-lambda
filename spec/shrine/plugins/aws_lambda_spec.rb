@@ -256,6 +256,21 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      # The signer writes the date into its `Authorization` header, where a space or an equals sign divides the parts.
+      context 'when the X-Amz-Date header has a space or an equals sign' do
+        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
+        let(:body) { { context: lambda_context('User', user.id, cached_data['id']), original: {} }.to_json }
+
+        ['a b', '=', 'a=b'].each do |date|
+          it "returns false for #{date.inspect}" do
+            user.update_column(:avatar_data, cached_data.to_json)
+            headers = signed_headers(body, signing_key).merge('X-Amz-Date' => date)
+
+            expect(Shrine::Attacher.lambda_authorize(headers, body)).to be(false)
+          end
+        end
+      end
+
       context 'when the body has no context' do
         ['', 'text', '[]', '{}', '{"context":[]}'].each do |malformed_body|
           it "returns false for #{malformed_body.inspect}" do
@@ -286,7 +301,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
 
         # The signer of the spec cannot sign for these values, so the request has the signature for another URL.
-        [nil, 'not a URL', 'mailto:a@example.com', 'mailto:x'].each do |url|
+        [nil, 'not a URL', 'mailto:a@example.com', 'mailto:x', 'https://example.com/lambda?&a=1'].each do |url|
           it "returns false for the callback URL #{url.inspect}" do
             context = lambda_context('User', user.id, cached_data['id'], callback_url: url)
             body = { context: context, original: {} }.to_json
