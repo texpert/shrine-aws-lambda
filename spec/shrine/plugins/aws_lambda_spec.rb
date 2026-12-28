@@ -1398,6 +1398,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(store).to eql('name' => 'other-store', 'upload_options' => { 'acl' => 'private' })
       end
 
+      it 'starts the function when the record in the database holds the file of the attacher' do
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        expect { user.avatar_attacher.lambda_process }.to change { aws_lambda_client.api_requests.size }.from(1).to(2)
+      end
+
       context 'when the record in the database does not hold the file of the attacher' do
         before { aws_lambda_client.stub_responses(:invoke, { status_code: 202 }) }
 
@@ -1416,13 +1424,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
           expect { user.avatar_attacher.lambda_process }.to raise_error(ActiveRecord::RecordNotFound)
           expect(aws_lambda_client.api_requests).to be_empty
-        end
-
-        it 'starts the function for the file that the record holds after the save' do
-          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
-          user.save!
-
-          expect { user.avatar_attacher.lambda_process }.to change { aws_lambda_client.api_requests.size }.from(1).to(2)
         end
       end
     end
