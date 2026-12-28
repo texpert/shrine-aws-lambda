@@ -1464,6 +1464,40 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
 
+      # A reload or a lock of the record also reloads its attacher, which then holds the file of the database.
+      context 'when the endpoint reloads or locks the record before the save' do
+        let(:context) { super().merge('file' => ['cache', original['id']]) }
+        let(:attacher) { User.find(user.id).avatar_attacher }
+
+        before { user.update_column(:avatar_data, original.merge('storage' => 'cache').to_json) }
+
+        it 'returns false and keeps a new attachment of the user' do
+          attacher
+          user.update_column(:avatar_data, { id: 'new.png', storage: 'cache', metadata: {} }.to_json)
+          attacher.record.reload
+
+          expect(attacher.lambda_save('context' => context, 'original' => original)).to be(false)
+          expect(saved_avatar.id).to eql('new.png')
+        end
+
+        it 'returns false for a second result, and keeps the first one' do
+          User.find(user.id).avatar_attacher.lambda_save('context' => context, 'original' => original)
+          second = original.merge('id' => 'second.png')
+
+          saved = attacher.record.with_lock { attacher.lambda_save('context' => context, 'original' => second) }
+
+          expect(saved).to be(false)
+          expect(saved_avatar.id).to eql(original['id'])
+        end
+
+        it 'stores the result while the record holds the file that the function got' do
+          attacher.record.reload
+
+          expect(attacher.lambda_save('context' => context, 'original' => original)).to be(true)
+          expect(saved_avatar.storage_key).to be(:store)
+        end
+      end
+
       context 'when the result is the file data itself' do
         it 'stores this data, without the signing key and the context' do
           user.avatar_attacher.lambda_save(original.merge('context' => context))

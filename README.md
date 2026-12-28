@@ -236,8 +236,8 @@ or `x-amz-content-sha256`.
   stored file of an earlier result. Do not run two invocations for one cached file of an attachment at the same time.
 
   `lambda_save` stores no result when the attachment in the database changed after `lambda_authorize` read the
-  record. Do not reload or lock the record between these two calls. The attacher then reads the new attachment, and
-  `lambda_save` stores the result in its place.
+  record. It compares the file in the database with the file that the function got. The endpoint can thus reload or
+  lock the record between these two calls.
 - **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
   environments, each of them can accept a request that the function signed for the other. An environment accepts
   such a request when its record with the same class and primary key holds the same cached file in the same

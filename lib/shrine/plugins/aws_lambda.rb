@@ -331,8 +331,9 @@ class Shrine
         # successful save, loads the attachment again, so that the attacher and the record return the stored file.
         # @param [Hash] result
         # @return [Object] a truthy value after a successful save, else false or nil. The method returns false if the
-        #   attachment in the database changed after the attacher loaded it. The result then belongs to the old file, so
-        #   the method does not store it.
+        #   attachment in the database changed after the attacher loaded it. It also returns false if the record in
+        #   the database does not hold the file that the context of the result names. The result then belongs to
+        #   another file, so the method does not store it.
         # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
         #   file. The method also raises this error if the attacher cannot return the data that it loaded, for example
         #   for derivatives that are one file. The same applies to data with a value that JSON cannot hold, and to
@@ -341,7 +342,11 @@ class Shrine
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
           column_value = loaded_result(result).column_data
-          saved = atomic_persist { record.__send__(:"#{attribute}=", column_value) }
+          saved = atomic_persist do |stored|
+            raise Shrine::AttachmentChanged, 'attachment has changed' unless lambda_holds_context_file?(stored, result)
+
+            record.__send__(:"#{attribute}=", column_value)
+          end
           reload if saved
           saved
         rescue Shrine::AttachmentChanged
@@ -349,6 +354,22 @@ class Shrine
         end
 
         private
+
+        # `atomic_persist` compares the file in the database with the file of the attacher. A reload or a lock of the
+        # record also reloads its attacher, which then holds the file of the database. That test thus cannot find a
+        # change of the attachment from before the reload. The method compares the file in the database with the
+        # file that the function got, which the context of the result names.
+        #
+        # An application can call `lambda_save` with a result that has no context, or a context that names no file.
+        # Only the test of `atomic_persist` applies to such a result.
+        # @param [Shrine::Attacher] stored the attacher that `atomic_persist` loads from the record in the database
+        # @return [Boolean] false if the context names a file that the record in the database does not hold
+        def lambda_holds_context_file?(stored, result)
+          context = result['context']
+          return true unless context.is_a?(Hash) && context.key?('file')
+
+          self.class.__send__(:holds_file?, stored, context['file'])
+        end
 
         # The function returns the context with its result. The plugin derives the signing key from the record, the
         # attachment name and the file that the context names. `lambda_authorize` can thus check the signature before
