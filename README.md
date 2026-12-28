@@ -480,7 +480,8 @@ run, which a newer run does not stop.
 
 #### Changelog
 
-Each pull request adds its entry to the `CHANGELOG.md` file. Only the pull request of a release has no entry of its own.
+Each pull request adds one entry to the `CHANGELOG.md` file, also when it has many commits or corrects many defects.
+The description of the pull request holds the details. Only the pull request of a release has no entry of its own.
 The author of the pull request writes the entry, whether a person or an AI agent. The entry goes into the `Unreleased`
 section at the top of the file, under one of the headings
 `**Breaking changes:**`, `**Implemented enhancements:**`, `**Fixed bugs:**` or `**Merged pull requests:**`:
