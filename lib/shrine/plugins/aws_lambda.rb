@@ -591,21 +591,30 @@ class Shrine
         #
         # Each connection pool of Active Record has a query cache of its own. A model can read the data of the
         # attachment through another pool. An example is the row of an association to a model of a second database.
-        # The method thus also turns off the query cache of each pool for the block. A pool has the method for this
-        # from Active Record 7.2. With an older version, only the cache of the model class is off.
+        # The method thus also turns off the query cache of each pool for the block. A pool has the method
+        # `disable_query_cache` from Active Record 7.2, and `lambda_uncached` turns off only the cache of such a pool.
+        # With an older version, only the cache of the model class is off.
+        #
+        # An application can have hundreds of pools, for example one for each shard. One block inside another for
+        # each pool needs a stack that grows with the number of pools. The method thus uses a loop: it turns off each
+        # cache that is on, and turns it on again after the block.
         #
         # For a record that is no Active Record model, `lambda_uncached` only runs the block. The class of such a
         # record can have a method `uncached` that does another thing.
         #
         # The method does not turn off a cache of the application or of Sequel. For example, a Sequel model can read
-        # the data from an associated record of a model with the `caching` plugin. The block then reads that cache.
-        def lambda_uncached(&block)
+        # the data from an associated record of a model with the `caching` plugin. The block can then read that cache.
+        def lambda_uncached(&)
           return yield unless defined?(ActiveRecord::Base) && record.is_a?(ActiveRecord::Base)
 
           pools = record.class.connection_handler.connection_pool_list(:all)
-          pools = pools.select { |pool| pool.respond_to?(:disable_query_cache) }
-          uncached = pools.reduce(block) { |inner, pool| -> { pool.disable_query_cache(&inner) } }
-          record.class.uncached(&uncached)
+          pools = pools.select { |pool| pool.respond_to?(:disable_query_cache) && pool.query_cache_enabled }
+          begin
+            pools.each(&:disable_query_cache!)
+            record.class.uncached(&)
+          ensure
+            pools.each(&:enable_query_cache!)
+          end
         end
 
         # With its default options, the `static_cache` plugin of Sequel makes a model refuse each save. Such a model

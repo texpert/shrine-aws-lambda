@@ -2220,6 +2220,20 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(saved).to be(false)
         expect(User.find(user.id).read_attribute(:avatar_data)).to be_nil
       end
+
+      # One block inside another for each pool needs a stack that grows with the number of pools. The list holds
+      # one pool 20,000 times, which costs less time than 20,000 pools.
+      it 'starts the function for an application with 20,000 connection pools, and leaves each query cache on' do
+        pool = avatar_class.connection_pool
+        allow(user_class.connection_handler).to receive(:connection_pool_list).and_return(Array.new(20_000, pool))
+
+        avatar_class.cache do
+          User.find(user.id).avatar_attacher.lambda_process
+
+          expect(pool.query_cache_enabled).to be(true)
+        end
+        expect(aws_lambda_client.api_requests.size).to be(1)
+      end
     end
   end
 end
