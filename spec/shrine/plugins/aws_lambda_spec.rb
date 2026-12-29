@@ -1248,6 +1248,52 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
         expect(client.api_requests.size).to be(1)
       end
+
+      context 'when the application defines a values method for each model of Sequel' do
+        before { Sequel::Model.define_method(:values) { super().except(:id) } }
+
+        after { Sequel::Model.remove_method(:values) }
+
+        it 'starts the function for the file that the database holds' do
+          database[:users].insert(id: 2, avatar_data: cached_data.merge('id' => 'other.png').to_json)
+          user_class[2]
+          database[:users].update(avatar_data: cached_data.to_json)
+
+          Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                          { 'id' => 'cached.png', 'storage' => 'cache' })
+
+          expect(client.api_requests.size).to be(1)
+        end
+      end
+    end
+
+    # The lookup of such a model returns a proxy of the record.
+    context 'when the model has an async dataset and the caching plugin of Sequel' do
+      let(:database) { Sequel.sqlite.extension(:async_thread_pool) }
+      let(:user_class) do
+        database.create_table(:users) do
+          primary_key :id
+          String :avatar_data, text: true
+        end
+        cache = Class.new do
+          def initialize = @records = {}
+          def get(key) = @records[key]
+          def set(key, record, _ttl) = @records[key] = record
+          def delete(key) = @records.delete(key)
+        end.new
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users].async)) { plugin :caching, cache })
+      end
+
+      after { database.disconnect }
+
+      it 'starts the function' do
+        database[:users].insert(id: 2, avatar_data: cached_data.to_json)
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(client.api_requests.size).to be(1)
+      end
     end
 
     # The plugin loads each record of the table once, and a later write does not change its cache.

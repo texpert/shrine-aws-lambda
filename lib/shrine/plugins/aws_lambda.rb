@@ -233,15 +233,16 @@ class Shrine
         end
 
         # A record of a subclass can have another primary key than `record_class`, so the method does not call `pk` of
-        # the record. A model can define `[]` and `values`, so the method does not call them. It reads the stored
-        # values with the `values` method of `Sequel::Model` itself.
+        # the record. A model or a plugin can define `[]` and `values`, so the method does not call them. As `pk` of
+        # Sequel does, it reads the instance variable `@values`, which holds the column values of the record.
         #
-        # In this module, `Sequel` can be the `sequel` plugin of Shrine, so the code writes `::Sequel`.
+        # The lookup of a model with an async dataset can return a proxy of the record. The proxy passes the call of
+        # `instance_variable_get` on to the record.
         # @return [Object] the value that the record holds for the primary key of `record_class`, or the Array of the
         #   values of a composite key
         def record_key(record_class, record)
           key = record_class.primary_key
-          values = ::Sequel::Model.instance_method(:values).bind_call(record)
+          values = record.instance_variable_get(:@values)
           key.is_a?(Array) ? values.values_at(*key) : values[key]
         end
 
