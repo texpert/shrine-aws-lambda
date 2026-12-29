@@ -559,7 +559,8 @@ class Shrine
           copy
         end
 
-        # A `Struct` has both methods, and its `each` gives only the values, so the plugin does not read it as a hash.
+        # A `Struct` has the methods `each` and `each_pair`. Its `each` gives only the values, so the plugin does not
+        # read a `Struct` as a hash.
         # @return [Boolean] true for a `Hash`, and for an object with the methods `each` and `each_pair` that is no
         #   `Struct`
         def lambda_acts_as_hash?(object)
