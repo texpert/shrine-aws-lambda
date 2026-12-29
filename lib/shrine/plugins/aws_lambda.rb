@@ -325,7 +325,8 @@ class Shrine
         # @raise [Shrine::Error] before the invocation, if the `static_cache` plugin of Sequel makes the model of the
         #   record refuse each save. The default options of `static_cache` have this effect.
         # @raise [Shrine::Error] before the invocation, if the `storages` of the assembly do not hold the storage of
-        #   the cached file. The same applies to the target storage when the function copies the original file.
+        #   the cached file. The same applies to the target storage when the function copies the original file, and
+        #   to the storage of each version.
         # @raise the error of the model, before the invocation, if the record is not in the database
         def lambda_process
           cached_file = copy_of_cached_file
@@ -596,16 +597,28 @@ class Shrine
         # The function reads the storage of the cached file in `storages`. It reads the target storage there too when
         # it copies the original file, which it does only for a `copy_original` of true. Without such a storage, the
         # function fails after its start, and the job gets no error. JSON holds each name as a `String`.
+        #
+        # The function also stores each version in the storage that the version names. Without that storage, the
+        # function sends null in the place of the version.
         # @raise [Shrine::Error] if the storages do not hold one of these storages
         def lambda_check_storages(assembly, cached_file)
           needed = [cached_file.storage_key]
           needed << assembly[:target_storage] if assembly[:copy_original] == true
+          needed.concat(lambda_version_storages(assembly[:versions]))
           held = assembly[:storages].keys.map(&:to_s)
           missing = needed.reject { |name| held.include?(name.to_s) }
           return if missing.empty?
 
           raise Error,
                 "The storages of the assembly do not hold the storage #{missing.first.inspect}!"
+        end
+
+        # A version of the uploader is a hash, whose `storage` key can be a `Symbol` or a `String`.
+        # @return [Array] the storage that each version of the assembly names
+        def lambda_version_storages(versions)
+          return [] unless versions.is_a?(Array)
+
+          versions.grep(Hash).map { |version| version.fetch(:storage) { version['storage'] } }
         end
 
         # The function returns its result for the record in the database. `lambda_authorize` accepts the result only

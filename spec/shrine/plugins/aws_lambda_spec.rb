@@ -1675,6 +1675,19 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(aws_lambda_client.api_requests).to be_empty
       end
 
+      # The function stores each version in the storage that the version names.
+      [{ name: :size40, storage: :other_store }, { 'name' => 'size40', 'storage' => 'other_store' }].each do |version|
+        it "raises an error and starts no function when the storages do not hold the storage of #{version.inspect}" do
+          allow_any_instance_of(LambdaUploader)
+            .to receive(:lambda_process_versions).and_return(function: 'Resize', versions: [version])
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+          expect { user.save! }
+            .to raise_error(Shrine::Plugins::AwsLambda::Error, /do not hold the storage :?"?other_store/)
+          expect(aws_lambda_client.api_requests).to be_empty
+        end
+      end
+
       it 'raises an error and starts no function when the target storage is nil' do
         allow_any_instance_of(LambdaUploader)
           .to receive(:lambda_process_versions).and_return(function: 'Resize', target_storage: nil)
