@@ -633,7 +633,7 @@ class Shrine
         # function fails after its start, and the job gets no error. JSON holds each name as a `String`.
         #
         # The function also stores each version in the storage that the version names. Without that storage, the
-        # function sends null in the place of the version.
+        # function sends no result, also not for the other versions.
         # @raise [Shrine::Error] if the storages do not hold one of these storages
         def lambda_check_storages(assembly, cached_file)
           needed = [cached_file.storage_key]
