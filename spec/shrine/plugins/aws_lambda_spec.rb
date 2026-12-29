@@ -1267,7 +1267,35 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
-    # The lookup of such a model returns a proxy of the record.
+    # The lookup of a model with an async dataset returns a proxy of its result. Ruby reads a proxy of nil as true.
+    context 'when the model has an async dataset' do
+      let(:database) { Sequel.sqlite.extension(:async_thread_pool) }
+      let(:user_class) do
+        database.create_table(:users) do
+          primary_key :id
+          String :avatar_data, text: true
+        end
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users].async)))
+      end
+
+      after { database.disconnect }
+
+      it 'raises the error of the model and starts no function for a record that is not there' do
+        expect do
+          Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                          { 'id' => 'cached.png', 'storage' => 'cache' })
+        end.to raise_error(Sequel::NoMatchingRow)
+        expect(client.api_requests).to be_empty
+      end
+
+      it 'raises the error of the model for a correctly signed request whose record is not there' do
+        body = { context: lambda_context('SequelUser', 2, 'cached.png'), original: {} }.to_json
+
+        expect { Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body) }
+          .to raise_error(Sequel::NoMatchingRow)
+      end
+    end
+
     context 'when the model has an async dataset and the caching plugin of Sequel' do
       let(:database) { Sequel.sqlite.extension(:async_thread_pool) }
       let(:user_class) do
@@ -1294,6 +1322,47 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
         expect(client.api_requests.size).to be(1)
       end
+
+      it 'raises the error of the model and starts no function for a record that is not there' do
+        expect do
+          Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                          { 'id' => 'cached.png', 'storage' => 'cache' })
+        end.to raise_error(Sequel::NoMatchingRow)
+        expect(client.api_requests).to be_empty
+      end
+    end
+
+    # The plugin joins the parts of a composite key with a comma, so the keys of these two records give one cache key.
+    context 'when the cache of the caching plugin of Sequel holds another record under the same cache key' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          String :tenant
+          String :number
+          String :avatar_data, text: true
+          primary_key %i[tenant number]
+        end
+        cache = Class.new do
+          def initialize = @records = {}
+          def get(key) = @records[key]
+          def set(key, record, _ttl) = @records[key] = record
+          def delete(key) = @records.delete(key)
+        end.new
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :caching, cache })
+      end
+
+      after { database.disconnect }
+
+      it 'starts the function for the record that the job names' do
+        database[:users].insert(tenant: 'x,y', number: 'z', avatar_data: cached_data.merge('id' => 'other.png').to_json)
+        database[:users].insert(tenant: 'x', number: 'y,z', avatar_data: cached_data.to_json)
+        user_class[['x,y', 'z']]
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', ['x', 'y,z'], :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(payload.dig('context', 'record')).to eql(['SequelUser', ['x', 'y,z']])
+      end
     end
 
     # The plugin loads each record of the table once, and a later write does not change its cache.
@@ -1317,6 +1386,15 @@ RSpec.describe Shrine::Plugins::AwsLambda do
                                         { 'id' => 'cached.png', 'storage' => 'cache' })
 
         expect(client.api_requests.size).to be(1)
+      end
+
+      it 'starts the function for a row that the cache of the plugin does not hold' do
+        database[:users].insert(id: 3, avatar_data: cached_data.to_json)
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 3, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(payload.dig('context', 'record')).to eql(['SequelUser', 3])
       end
     end
 

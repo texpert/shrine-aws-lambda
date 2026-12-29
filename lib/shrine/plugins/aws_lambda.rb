@@ -215,35 +215,33 @@ class Shrine
 
         # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
         #
-        # With the `caching` or the `static_cache` plugin of Sequel, `with_pk!` can return a record from the cache of
-        # the model. Both plugins give the model class the method `cache_get_pk`. For such a class, `find_record`
-        # takes only the primary key from that record. It reads the row through the dataset of the model, which
-        # does not read the cache.
+        # With the `caching` or the `static_cache` plugin of Sequel, `with_pk!` reads the cache of the model. Both
+        # plugins give the model class the method `cache_get_pk`. For such a class, `find_record` does not call
+        # `with_pk!`. It reads the row through the dataset of the model, which does not read the cache. The key of
+        # that read has the primary key columns and the table name of `record_class`, with the values of `id`.
         #
-        # `with_pk!` of a class can return a record of a subclass, which can have another table name and another
-        # primary key. The method thus builds the key from the primary key columns and the table name of
-        # `record_class`.
+        # The read through the dataset does not call a lookup method that the application or another plugin
+        # defines for the model, such as `with_pk!` or `primary_key_lookup`. For example, the plugin
+        # `primary_key_lookup_check_values` of Sequel does not convert the type of `id` for such a class.
+        #
+        # With the default options of `static_cache`, the model refuses each save. `lambda_save` then raises
+        # `Sequel::HookFailed` for the result of the function.
+        #
+        # The lookup of a model with an async dataset returns a proxy of its result, and Ruby reads each proxy as
+        # true. `with_pk!` thus raises no error for a row that is not there. Only `nil?` of the proxy tells that it
+        # holds no record.
+        # @raise [Sequel::NoMatchingRow] if the table of a Sequel model does not hold the row
         def find_record(record_class, id)
           return record_class.find(id) unless record_class.respond_to?(:with_pk!)
 
-          record = record_class.with_pk!(id)
-          return record unless record_class.respond_to?(:cache_get_pk)
+          record = if record_class.respond_to?(:cache_get_pk)
+                     record_class.dataset.first!(record_class.qualified_primary_key_hash(id))
+                   else
+                     record_class.with_pk!(id)
+                   end
+          raise ::Sequel::NoMatchingRow, record_class.dataset if record.nil?
 
-          record_class.dataset.first!(record_class.qualified_primary_key_hash(record_key(record_class, record)))
-        end
-
-        # A record of a subclass can have another primary key than `record_class`, so the method does not call `pk` of
-        # the record. A model or a plugin can define `[]` and `values`, so the method does not call them. As `pk` of
-        # Sequel does, it reads the instance variable `@values`, which holds the column values of the record.
-        #
-        # The lookup of a model with an async dataset can return a proxy of the record. The proxy passes the call of
-        # `instance_variable_get` on to the record.
-        # @return [Object] the value that the record holds for the primary key of `record_class`, or the Array of the
-        #   values of a composite key
-        def record_key(record_class, record)
-          key = record_class.primary_key
-          values = record.instance_variable_get(:@values)
-          key.is_a?(Array) ? values.values_at(*key) : values[key]
+          record
         end
 
         def signature_matched?(signing_key, headers, body, url)

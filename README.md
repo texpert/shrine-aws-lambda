@@ -275,6 +275,10 @@ or `x-amz-content-sha256`.
 - **A rollback in a callback of the model.** `lambda_save` saves the record inside the transaction of Shrine's
   `atomic_persist`, as the promotion of Shrine does. `raise ActiveRecord::Rollback` in an `after_save` callback thus
   does not roll the save back: `lambda_save` returns nil, and the record holds the stored file.
+- **A Sequel model with an async dataset.** With the `async_thread_pool` extension of Sequel, a model can have an
+  async dataset. For such a model, the check and the write of `lambda_save` do not run in one transaction. A write
+  of another process between them is thus lost. For a record that no longer exists, `lambda_save` raises
+  `NoMethodError`, and not the error of the model.
 
 #### Usage
 
