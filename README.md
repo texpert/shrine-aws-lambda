@@ -275,6 +275,19 @@ or `x-amz-content-sha256`.
 - **A rollback in a callback of the model.** `lambda_save` saves the record inside the transaction of Shrine's
   `atomic_persist`, as the promotion of Shrine does. `raise ActiveRecord::Rollback` in an `after_save` callback thus
   does not roll the save back: `lambda_save` returns nil, and the record holds the stored file.
+- **A cache of the model.** `lambda_process` starts the function only while the record in the database holds the
+  cached file. `lambda_save` stores a result only while that record holds the file that the function got. For these
+  two checks, the plugin turns off the query cache of Active Record. It also reads a Sequel model with the `caching`
+  or the `static_cache` plugin through the dataset of the model, and not through its cache. The plugin thus does
+  not call a lookup method that the application defines for such a model, for example `with_pk!`.
+
+  The plugin cannot turn off a cache of another kind, for example a cache of the application. A Sequel model can
+  also read the data of the attachment from an associated record of a model with the `caching` plugin. The two
+  checks can then read older data from that cache. Active Record older than 7.2 has a second limit: the plugin
+  turns off only the query cache of the connection pool of the model.
+
+  With the default options of `static_cache`, a model refuses each save. `lambda_save` then raises
+  `Sequel::HookFailed`.
 - **A Sequel model with an async dataset.** With the `async_thread_pool` extension of Sequel, a model can have an
   async dataset. For such a model, the check and the write of `lambda_save` do not run in one transaction. A write
   of another process between them is thus lost. For a record that no longer exists, `lambda_save` raises

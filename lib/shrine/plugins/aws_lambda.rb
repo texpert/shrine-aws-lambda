@@ -368,10 +368,13 @@ class Shrine
         #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
           column_value = loaded_result(result).column_data
-          saved = atomic_persist do |stored|
-            raise Shrine::AttachmentChanged, 'attachment has changed' unless lambda_holds_context_file?(stored, result)
+          saved = lambda_uncached do
+            atomic_persist do |stored|
+              holds = lambda_holds_context_file?(stored, result)
+              raise Shrine::AttachmentChanged, 'attachment has changed' unless holds
 
-            record.__send__(:"#{attribute}=", column_value)
+              record.__send__(:"#{attribute}=", column_value)
+            end
           end
           reload if saved
           saved
@@ -563,11 +566,23 @@ class Shrine
         # record. The block must read the database. For an Active Record model, `lambda_uncached` thus runs the block
         # inside `uncached` of the model class.
         #
+        # Each connection pool of Active Record has a query cache of its own. A model can read the data of the
+        # attachment through another pool, for example from the row of an association to a model of a second
+        # database. The method thus also turns off the query cache of each pool for the block. A pool has the method
+        # for this from Active Record 7.2. With an older version, only the cache of the model class is off.
+        #
         # For a record that is no Active Record model, `lambda_uncached` only runs the block. The class of such a
         # record can have a method `uncached` that does another thing.
-        def lambda_uncached(&)
-          active_record = defined?(ActiveRecord::Base) && record.is_a?(ActiveRecord::Base)
-          active_record ? record.class.uncached(&) : yield
+        #
+        # The method does not turn off a cache of the application or of Sequel. For example, a Sequel model can read
+        # the data from an associated record of a model with the `caching` plugin. The block then reads that cache.
+        def lambda_uncached(&block)
+          return yield unless defined?(ActiveRecord::Base) && record.is_a?(ActiveRecord::Base)
+
+          pools = record.class.connection_handler.connection_pool_list(:all)
+          pools = pools.select { |pool| pool.respond_to?(:disable_query_cache) }
+          uncached = pools.reduce(block) { |inner, pool| -> { pool.disable_query_cache(&inner) } }
+          record.class.uncached(&uncached)
         end
 
         def lambda_default_values

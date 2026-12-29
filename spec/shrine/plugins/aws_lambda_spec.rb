@@ -2119,5 +2119,62 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         end
       end
     end
+
+    # Each connection pool of Active Record has a query cache of its own. A write through the raw connection does not
+    # clear that cache, like a write of another process.
+    describe 'a model that reads the data of the attachment through another connection pool' do
+      let(:aws_lambda_client) { Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } }) }
+      let(:cached) { { id: 'cached.png', storage: 'cache', metadata: {} } }
+      let(:avatar_class) do
+        base = stub_const('OtherDatabaseRecord', Class.new(ActiveRecord::Base) { self.abstract_class = true })
+        base.establish_connection(adapter: 'sqlite3', database: ':memory:')
+        base.connection.create_table(:avatars) { |t| t.text :data }
+        stub_const('Avatar', Class.new(base))
+      end
+
+      before do
+        allow_any_instance_of(LambdaUploader::Attacher).to receive_messages(function_available?: true,
+                                                                            get_upload_options:  nil,
+                                                                            lambda_client:       aws_lambda_client)
+        user.save!
+        avatar_class.create!(id: user.id, data: cached.to_json)
+        user_class.define_method(:avatar_data) { Avatar.where(id: id).pick(:data) }
+      end
+
+      after { OtherDatabaseRecord.remove_connection }
+
+      def replace_the_file_through_the_raw_connection
+        other = cached.merge(id: 'other.png').to_json
+        avatar_class.connection.raw_connection.execute("UPDATE avatars SET data = '#{other}'")
+      end
+
+      it 'raises an error and starts no function when the query cache of that pool holds older data' do
+        ActiveRecord::Base.cache do
+          avatar_class.cache do
+            attacher = User.find(user.id).avatar_attacher
+            replace_the_file_through_the_raw_connection
+
+            expect { attacher.lambda_process }
+              .to raise_error(Shrine::Plugins::AwsLambda::Error, /does not hold this file/)
+          end
+        end
+        expect(aws_lambda_client.api_requests).to be_empty
+      end
+
+      it 'stores no result when the query cache of that pool holds older data' do
+        stored = { 'id' => 'stored.png', 'storage' => 'store', 'metadata' => {} }
+        saved = ActiveRecord::Base.cache do
+          avatar_class.cache do
+            attacher = User.find(user.id).avatar_attacher
+            replace_the_file_through_the_raw_connection
+
+            attacher.lambda_save('context' => { 'file' => %w[cache cached.png] }, 'original' => stored)
+          end
+        end
+
+        expect(saved).to be(false)
+        expect(User.find(user.id).read_attribute(:avatar_data)).to be_nil
+      end
+    end
   end
 end
