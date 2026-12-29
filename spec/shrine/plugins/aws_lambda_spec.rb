@@ -1167,6 +1167,49 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    # Shrine starts the transaction of `atomic_persist` on the default server. The mock records each statement, and
+    # it adds the name of the server to a statement that does not run on the default server.
+    context 'when the record is on another server of the database' do
+      let(:database) do
+        Sequel.mock(host: 'postgres', servers: { s1: {} }, columns: %i[id avatar_data], numrows: 1,
+                    fetch: { id: 2, avatar_data: cached_data.to_json })
+      end
+
+      def result
+        { 'context'  => { 'file' => %w[cache cached.png] },
+          'original' => { 'id' => 'stored.png', 'storage' => 'store', 'metadata' => {} } }
+      end
+
+      def one_transaction_on_the_server
+        ['BEGIN -- s1', a_string_matching(/\ASELECT .+ FOR UPDATE -- s1\z/),
+         a_string_matching(/\AUPDATE .+stored\.png.+ -- s1\z/), 'COMMIT -- s1']
+      end
+
+      context 'when the dataset of the model names the server' do
+        let(:user_class) { stub_const('SequelUser', Class.new(Sequel::Model(database[:users].server(:s1)))) }
+
+        it 'locks the row and saves the record in one transaction on that server' do
+          attacher = user_class.first.avatar_attacher
+          database.sqls
+
+          expect(attacher.lambda_save(result)).to be_truthy
+          expect(database.sqls).to match(one_transaction_on_the_server)
+        end
+      end
+
+      context 'when the record comes from a shard of the sharding plugin of Sequel' do
+        let(:user_class) { stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :sharding }) }
+
+        it 'locks the row and saves the record in one transaction on that shard' do
+          attacher = user_class.server(:s1).first.avatar_attacher
+          database.sqls
+
+          expect(attacher.lambda_save(result)).to be_truthy
+          expect(database.sqls).to match(one_transaction_on_the_server)
+        end
+      end
+    end
+
     # In some of these examples, the cache holds an older record. A write through the dataset runs no hook of the
     # model, so the cache keeps the record.
     context 'when the model has the caching plugin of Sequel' do

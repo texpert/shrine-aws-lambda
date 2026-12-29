@@ -378,7 +378,7 @@ class Shrine
         def lambda_save(result)
           column_value = loaded_result(result).column_data
           saved = lambda_uncached do
-            atomic_persist do |stored|
+            atomic_persist(**lambda_reload_option) do |stored|
               holds = lambda_holds_context_file?(stored, result)
               raise Shrine::AttachmentChanged, 'attachment has changed' unless holds
 
@@ -407,6 +407,20 @@ class Shrine
           return true unless context.is_a?(Hash) && context.key?('file')
 
           self.class.__send__(:holds_file?, stored, context['file'])
+        end
+
+        # Shrine starts the transaction of `atomic_persist` on the default server of a Sequel database. The dataset
+        # of a record can name another server, for example with the `sharding` plugin of Sequel. The lock of the row
+        # then ends with its `SELECT`, and the check and the write are not atomic. For such a record, the method
+        # thus gives `atomic_persist` a reload that locks the row in a transaction on the server of the record.
+        # @return [Hash] the `reload` option for `atomic_persist`, or an empty hash for any other record
+        def lambda_reload_option
+          return {} unless defined?(::Sequel::Model) && record.is_a?(::Sequel::Model)
+
+          server = record.this.opts[:server]
+          return {} unless server
+
+          { reload: ->(&block) { record.db.transaction(server: server) { block.call(record.dup.lock!) } } }
         end
 
         # The function returns the context with its result. The plugin derives the signing key from the record, the
