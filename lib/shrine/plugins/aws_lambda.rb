@@ -366,8 +366,10 @@ class Shrine
         # @return [Object] a truthy value after a successful save, else false or nil. The method returns false if the
         #   attachment in the database changed after the attacher loaded it. It also returns false if the record in
         #   the database does not hold the file that the context of the result names. The result then belongs to
-        #   another file, so the method does not store it. For a Sequel model with an async dataset, the method can
-        #   store the result over an attachment that another process saved after these tests.
+        #   another file, so the method does not store it. The method makes both comparisons under the lock that
+        #   Shrine's `atomic_persist` takes on the row of the record. `README.md`, "Limits", names the models for which
+        #   another process can save an attachment between these comparisons and the write. The method can then
+        #   store the result over that attachment.
         # @raise [Shrine::Error] if the attacher cannot load the file data of the result, or if that data holds no
         #   file. The method also raises this error if the attacher cannot return the data that it loaded, for example
         #   for derivatives that are one file. The same applies to data with a value that JSON cannot hold, and to

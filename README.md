@@ -293,6 +293,10 @@ or `x-amz-content-sha256`.
   Shrine's `atomic_persist`. `lambda_save` can then overwrite an attachment that another process saved between the
   check and the write. For a record that no longer exists, `lambda_save` raises `NoMethodError`, and not the error
   of the model.
+- **The data of the attachment in another row.** `lambda_save` compares the files and saves the record under the
+  lock that Shrine's `atomic_persist` takes on the row of the record. A model can keep the data of the attachment
+  in another row, for example in the row of an association. That lock does not cover such a row. Another process
+  can then save an attachment between the check and the write, and `lambda_save` can store the result over it.
 
 #### Usage
 
