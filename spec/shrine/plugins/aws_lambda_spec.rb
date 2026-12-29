@@ -1323,7 +1323,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
-    # The plugin joins the parts of a composite key with a comma, so the keys of these two records give one cache key.
+    # The `caching` plugin joins the parts of a composite key with a comma, so the keys of these two records give one
+    # cache key.
     context 'when the cache of the caching plugin of Sequel holds another record under the same cache key' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
@@ -1403,7 +1404,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(client.api_requests.size).to be(1)
       end
 
-      it 'starts the function for a row that the cache of the plugin does not hold' do
+      it 'starts the function for a row that the static cache does not hold' do
         database[:users].insert(id: 3, avatar_data: cached_data.to_json)
 
         Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 3, :avatar,
