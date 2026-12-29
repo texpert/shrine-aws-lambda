@@ -593,13 +593,13 @@ class Shrine
         #
         # Each connection pool of Active Record has a query cache of its own. A model can read the data of the
         # attachment through another pool. An example is the row of an association to a model of a second database.
-        # The method thus also turns off the query cache of each pool for the block. A pool has the method
-        # `disable_query_cache` from Active Record 7.2, and `lambda_uncached` turns off only the cache of such a pool.
-        # With an older version, only the cache of the model class is off.
+        # The method thus also turns off the query cache of each pool for the block.
         #
         # An application can have hundreds of pools, for example one for each shard. One block inside another for
         # each pool needs a stack that grows with the number of pools. The method thus uses a loop: it turns off each
-        # cache that is on, and turns it on again after the block.
+        # cache that is on, and turns it on again after the block. The loop skips a pool without the method
+        # `disable_query_cache`, which a pool has from Active Record 7.2. With an older version, only the cache of
+        # the model class is thus off.
         #
         # For a record that is no Active Record model, `lambda_uncached` only runs the block. The class of such a
         # record can have a method `uncached` that does another thing.
