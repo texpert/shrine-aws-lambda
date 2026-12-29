@@ -95,8 +95,8 @@ class Shrine
       module AttacherClassMethods
         # Loads the attacher from the data, and triggers its instance AWS Lambda
         # processing method. Intended to be used in a background job.
-        # @param [Symbol, nil] server the server of a Sequel record that is not on the default server, for example its
-        #   shard
+        # @param [Symbol, String, nil] server the server of a Sequel record that is not on the default server, for
+        #   example its shard
         # rubocop:disable-next Metrics/ParameterLists
         def lambda_process(attacher_class, record_class, record_id, name, file_data, server: nil)
           attacher_class = Object.const_get(attacher_class)

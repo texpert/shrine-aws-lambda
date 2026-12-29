@@ -460,8 +460,9 @@ end
 ```
 
 The block sends `record.id`, the primary key of an Active Record model. For a Sequel model, send `record.pk`, because
-its primary key can have another name. For a Sequel record on another server, for example on a shard, also give that
-server to `lambda_process`, as the keyword argument `server`.
+its primary key can have another name. A Sequel record can be on another server than the default one, for example on a
+shard. For such a model, also send `server: record.this.opts[:server]`, and give it to `lambda_process` as a keyword
+argument. The value is nil for a record on the default server.
 
 Then the job file should be implemented:
 
