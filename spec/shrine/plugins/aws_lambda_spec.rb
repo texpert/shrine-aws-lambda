@@ -2,6 +2,7 @@
 
 require 'active_record'
 require 'active_support/core_ext/hash/indifferent_access'
+require 'active_support/ordered_options'
 require 'shrine'
 require 'shrine/plugins/activerecord'
 require 'shrine/plugins/sequel'
@@ -1556,6 +1557,32 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           .to eql('name' => 'other-store', 'upload_options' => { 'acl' => 'public-read' })
         expect(text.scan('"upload_options":').size).to be(2)
         expect(store).to eql('name' => 'other-store', 'upload_options' => { 'acl' => 'private' })
+      end
+
+      it 'sends the inherited entries of a storage hash that is an InheritableOptions' do
+        store = ActiveSupport::InheritableOptions.new(name: 'other-store', prefix: nil)
+        allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions)
+          .and_return(function: 'Resize', storages: { 'cache' => { name: 'other-cache' }, 'store' => store })
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload.dig('storages', 'store')).to include('name' => 'other-store')
+      end
+
+      it 'sends the inherited storages of a storages hash that is an InheritableOptions' do
+        storages = ActiveSupport::InheritableOptions.new(cache: { name: 'other-cache' }, store: { name: 'other-store' })
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload['storages'].keys).to eql(%w[cache store])
       end
 
       it 'starts the function when the record in the database holds the file of the attacher' do

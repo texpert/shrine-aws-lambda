@@ -497,13 +497,16 @@ class Shrine
 
         # A `Hash` subclass such as the `HashWithIndifferentAccess` of Active Support holds each `Symbol` key as a
         # `String`, and its `transform_keys` returns such a hash. Its `to_hash` or its `to_h` can return such a hash
-        # too. The method thus copies the entries into a plain `Hash` with `merge!`, and changes the keys of that
-        # copy.
+        # too. The method thus writes the entries into a new `Hash`.
+        #
+        # The method reads the entries with `each`, as `to_json` of Active Support does. The `each` of a subclass can
+        # give entries that the hash does not hold itself. For example, an `InheritableOptions` of Active Support can
+        # give the entries of its parent, and a method such as `merge!` does not read them.
         # @return [Object] a copy of the object. In the copy of a hash, each `String` key is a `Symbol`.
         def lambda_symbol_keys(object)
           return object.dup unless object.is_a?(Hash)
 
-          {}.merge!(object).transform_keys { |key| key.is_a?(String) ? key.to_sym : key }
+          object.each_with_object({}) { |(key, value), copy| copy[key.is_a?(String) ? key.to_sym : key] = value }
         end
 
         # The function returns its result for the record in the database. `lambda_authorize` accepts the result only
@@ -563,7 +566,10 @@ class Shrine
           # The uploader can return the same `storages` hash for each file. The upload options of one file go into a
           # copy, so that the function does not get them with the next file. The copy of a storage hash has a
           # `Symbol` in place of each `String` key, so `:upload_options` replaces an `'upload_options'` of the uploader.
-          assembly[:storages] = assembly[:storages].transform_values { |storage| lambda_symbol_keys(storage) }
+          # The method reads `storages` with `each` too, as `lambda_symbol_keys` reads a storage hash.
+          assembly[:storages] = assembly[:storages].each_with_object({}) do |(name, storage), copy|
+            copy[name] = lambda_symbol_keys(storage)
+          end
           assembly[:storages].each do |s|
             upload_options = get_upload_options(cached_file, context, s)
             s[1][:upload_options] = upload_options if upload_options
