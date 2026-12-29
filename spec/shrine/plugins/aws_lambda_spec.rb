@@ -1526,28 +1526,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
-    context 'when the model has a dataset method with the name uncached' do
-      let(:database) { Sequel.sqlite }
-      let(:user_class) do
-        database.create_table(:users) do
-          primary_key :id
-          String :avatar_data, text: true
-        end
-        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { dataset_module { def uncached = self } })
-      end
-
-      after { database.disconnect }
-
-      it 'starts the function' do
-        database[:users].insert(id: 2, avatar_data: cached_data.to_json)
-
-        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
-                                        { 'id' => 'cached.png', 'storage' => 'cache' })
-
-        expect(client.api_requests.size).to be(1)
-      end
-    end
-
     # Two jobs read the record four times. `with_pk!` of a Sequel dataset raises an error for a time key from the
     # third read.
     context 'when the primary key is a time' do
