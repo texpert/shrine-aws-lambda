@@ -386,9 +386,13 @@ These options could be overridden in the `LambdaUploader` specifying them as the
 
 A key of the `assembly` hash, or of a hash in `storages`, can be a `Symbol` or a `String`. The plugin reads
 `'callbackURL'` as `:callbackURL`. Give each storage one time in `storages`. For a name that the hash
-gives as a `String` and as a `Symbol`, the function gets the later entry.
+gives as a `String` and as a `Symbol`, the function gets the later entry. In place of a hash, `storages` can be
+an object with an `each_pair` method, for example a `Struct`. It can also be an `Array` of pairs of a name and a
+storage.
 
-Your `storages` hash replaces the default one, so name each storage that the function reads or writes. The
+Your `storages` hash replaces the default one, so name each storage that the function reads or writes.
+`lambda_process` raises an error and starts no function when `storages` lacks the storage of the cached file. It
+does the same for the target storage when `copy_original` is true. The
 [lambda-image-resize] function also needs the `:acl` upload option of each storage that it writes to. Thus add
 `other_store` to the `upload_options` plugin of the uploader.
 

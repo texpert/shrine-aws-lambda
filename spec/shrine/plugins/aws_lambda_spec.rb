@@ -3,6 +3,7 @@
 require 'active_record'
 require 'active_support/core_ext/hash/indifferent_access'
 require 'active_support/ordered_options'
+require 'concurrent/map'
 require 'delegate'
 require 'shrine'
 require 'shrine/plugins/activerecord'
@@ -1672,13 +1673,48 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(storages['store']).to eql(name: 'store', prefix: nil)
       end
 
-      it 'raises an error and starts no function when the uploader gives nil as the storages' do
+      # The function reads the storage of the cached file in `storages`. Without that storage the function fails, and
+      # the job gets no error.
+      [nil, [], {}, { 'store' => { name: 'other-store' } }].each do |storages|
+        it "raises an error and starts no function when the uploader gives #{storages.inspect} as the storages" do
+          allow_any_instance_of(LambdaUploader)
+            .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+          expect { user.save! }.to raise_error(Shrine::Plugins::AwsLambda::Error, /do not hold the storage :cache/)
+          expect(aws_lambda_client.api_requests).to be_empty
+        end
+      end
+
+      # The function copies the original file to the target storage only when `copy_original` is true.
+      it 'raises an error and starts no function when the storages do not hold the target storage' do
         allow_any_instance_of(LambdaUploader)
-          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: nil)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize',
+                                                           storages: { cache: { name: 'other-cache' } })
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
 
-        expect { user.save! }.to raise_error(NoMethodError, /transform_values/)
+        expect { user.save! }.to raise_error(Shrine::Plugins::AwsLambda::Error, /do not hold the storage :store/)
         expect(aws_lambda_client.api_requests).to be_empty
+      end
+
+      it 'raises an error and starts no function when the target storage is nil' do
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', target_storage: nil)
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+        expect { user.save! }.to raise_error(Shrine::Plugins::AwsLambda::Error, /do not hold the storage nil/)
+        expect(aws_lambda_client.api_requests).to be_empty
+      end
+
+      it 'starts the function without the target storage when the function does not copy the original file' do
+        allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions)
+          .and_return(function: 'Resize', copy_original: false, storages: { cache: { name: 'other-cache' } })
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        expect(aws_lambda_client.api_requests.size).to be(1)
       end
 
       # `to_json` of Active Support writes a `Time` in another form than `JSON.generate` does.
@@ -1865,15 +1901,25 @@ RSpec.describe Shrine::Plugins::AwsLambda do
                                            'store' => { 'name' => 'other-store' })
       end
 
-      # The `each` of a Struct gives only its values, so the plugin does not read a Struct as a hash.
-      it 'raises an error and starts no function when the uploader gives a Struct as the storages' do
-        storages = Struct.new(:cache, :store).new({ name: 'other-cache' }, { name: 'other-store' })
-        allow_any_instance_of(LambdaUploader)
-          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
-        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+      # The plugin reads a value with no `to_hash` method through `each_pair`, and an Array through `to_h`. The `each`
+      # of a Struct gives only its values.
+      { 'a Struct'                    => ->(hash) { Struct.new(*hash.keys).new(*hash.values) },
+        'a delegator around a Struct' => ->(hash) { SimpleDelegator.new(Struct.new(*hash.keys).new(*hash.values)) },
+        'a Concurrent::Map'           => ->(hash) { Concurrent::Map.new.tap { |map| hash.each { |k, v| map[k] = v } } },
+        'an Array of pairs'           => lambda(&:to_a) }.each do |name, build|
+        it "sends the storages of #{name}" do
+          storages = build.call(cache: { name: 'other-cache' }, store: { name: 'other-store' })
+          allow_any_instance_of(LambdaUploader)
+            .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
+          aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
 
-        expect { user.save! }.to raise_error(NoMethodError, /transform_values/)
-        expect(aws_lambda_client.api_requests).to be_empty
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+          user.save!
+
+          payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+          expect(payload['storages']).to eql('cache' => { 'name' => 'other-cache' },
+                                             'store' => { 'name' => 'other-store' })
+        end
       end
 
       it 'sends one storage for a name that the storages hash gives as a String and as a Symbol' do
@@ -1892,12 +1938,12 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(JSON.parse(text).dig('storages', 'store')).to eql('name' => 'own-store')
       end
 
-      it 'raises an error and starts no function when the uploader gives an Array as the storages' do
+      it 'raises an error and starts no function when the uploader gives an Array of names as the storages' do
         allow_any_instance_of(LambdaUploader)
           .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: %i[cache other_store])
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
 
-        expect { user.save! }.to raise_error(NoMethodError, /transform_values/)
+        expect { user.save! }.to raise_error(TypeError)
         expect(aws_lambda_client.api_requests).to be_empty
       end
 
