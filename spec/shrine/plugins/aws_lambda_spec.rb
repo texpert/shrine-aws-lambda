@@ -407,6 +407,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
             'no name'                           => { name: nil },
             'a record that is not a pair'       => { record: ['User'] },
             'a class name that is not a String' => { record: [1, 1] },
+            'a server that is not a String'     => { server: 1 },
             'a callback URL that is not HTTP'   => { callback_url: 'ftp://example.com/lambda' },
             'a callback URL with no host'       => { callback_url: 'http:/lambda' },
             'a callback URL of 2,049 bytes'     => { callback_url: "https://example.com/#{'a' * 2029}" } }
@@ -1762,15 +1763,33 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(aws_lambda_client.api_requests).to be_empty
       end
 
-      it 'starts the function without the target storage when the function does not copy the original file' do
-        allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions)
-          .and_return(function: 'Resize', copy_original: false, storages: { cache: { name: 'other-cache' } })
-        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+      # The function copies the original file only for a `copy_original` of true, and not for the `String` 'true'.
+      [false, 'true'].each do |copy_original|
+        it "starts the function without the target storage when copy_original is #{copy_original.inspect}" do
+          allow_any_instance_of(LambdaUploader).to receive(:lambda_process_versions)
+            .and_return(function: 'Resize', copy_original: copy_original, storages: { cache: { name: 'other-cache' } })
+          aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
 
-        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
-        user.save!
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+          user.save!
 
-        expect(aws_lambda_client.api_requests.size).to be(1)
+          expect(aws_lambda_client.api_requests.size).to be(1)
+        end
+      end
+
+      # A function of the application can read the versions in a form of its own.
+      [%w[small large], 'thumbnails'].each do |versions|
+        it "sends the versions #{versions.inspect}, which name no storage" do
+          allow_any_instance_of(LambdaUploader)
+            .to receive(:lambda_process_versions).and_return(function: 'Resize', versions: versions)
+          aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+          user.save!
+
+          payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+          expect(payload['versions']).to eql(versions)
+        end
       end
 
       # `to_json` of Active Support writes a `Time` in another form than `JSON.generate` does.
