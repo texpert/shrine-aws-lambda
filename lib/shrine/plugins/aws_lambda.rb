@@ -232,16 +232,17 @@ class Shrine
           record_class.dataset.first!(record_class.qualified_primary_key_hash(record_key(record_class, record)))
         end
 
-        # `pk` of a record gives the stored values of the primary key of its class. It does not call a method such as
-        # `[]`, which a model can define. A record of a subclass can have another primary key than `record_class`. The
-        # method then reads the stored values of the key columns of `record_class`.
+        # A record of a subclass can have another primary key than `record_class`, so the method does not call `pk` of
+        # the record. A model can define `[]` and `values`, so the method does not call them. It reads the stored
+        # values with the `values` method of `Sequel::Model` itself.
+        #
+        # In this module, `Sequel` can be the `sequel` plugin of Shrine, so the code writes `::Sequel`.
         # @return [Object] the value that the record holds for the primary key of `record_class`, or the Array of the
         #   values of a composite key
         def record_key(record_class, record)
           key = record_class.primary_key
-          return record.pk if key == record.class.primary_key
-
-          key.is_a?(Array) ? record.values.values_at(*key) : record.values[key]
+          values = ::Sequel::Model.instance_method(:values).bind_call(record)
+          key.is_a?(Array) ? values.values_at(*key) : values[key]
         end
 
         def signature_matched?(signing_key, headers, body, url)

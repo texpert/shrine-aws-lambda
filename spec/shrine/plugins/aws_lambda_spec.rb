@@ -1326,6 +1326,20 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
         expect(client.api_requests.size).to be(1)
       end
+
+      it 'starts the function for a subclass with its own primary key when the model defines a values method' do
+        user_class.define_method(:values) { [] }
+        admin_class = stub_const('SequelAdmin', Class.new(user_class))
+        admin_class.set_dataset(database[:users].where(kind: 'SequelAdmin'))
+        admin_class.set_primary_key(:number)
+        database[:users].insert(id: 2, number: 7, kind: 'SequelAdmin', avatar_data: cached_data.to_json)
+        user_class[2]
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(client.api_requests.size).to be(1)
+      end
     end
 
     context 'when the model has a dataset method with the name uncached' do
