@@ -518,9 +518,13 @@ class Shrine
         # The method reads the hash with `each`, as `lambda_symbol_keys` does. The name of a storage keeps its class.
         # JSON holds each name as a `String`. A hash can thus hold one storage two times, with a `String` name and
         # with a `Symbol` name. The copy then holds the later entry only.
-        # @return [Object] a plain `Hash` with each entry that `each` of a hash gives. A value that is no hash stays
-        #   as it is.
+        #
+        # A value that is no `Hash` stays as it is, and `prepare_assembly` calls `transform_values` on it. A value with
+        # a `to_hash` method and no `transform_values` method is the exception, for example the settings object of an
+        # application. The method reads the hash that `to_hash` of such a value returns.
+        # @return [Object] the copy, a plain `Hash`, of a value that the method reads. Another value stays as it is.
         def lambda_storages(storages)
+          storages = storages.to_hash if !storages.respond_to?(:transform_values) && storages.respond_to?(:to_hash)
           return storages unless storages.is_a?(Hash)
 
           storages.each_with_object({}) do |(name, storage), copy|

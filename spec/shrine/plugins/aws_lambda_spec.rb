@@ -1681,6 +1681,21 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(payload.dig('storages', 'store')).to eql('name' => 'other-store')
       end
 
+      it 'sends the storages of an object that is no Hash and has a to_hash method' do
+        storages = Class.new do
+          def to_hash = { cache: { name: 'other-cache' }, store: { name: 'other-store' } }
+        end.new
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload.dig('storages', 'store')).to eql('name' => 'other-store')
+      end
+
       it 'starts the function when the record in the database holds the file of the attacher' do
         aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
