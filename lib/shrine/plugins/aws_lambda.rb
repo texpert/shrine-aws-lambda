@@ -95,9 +95,12 @@ class Shrine
       module AttacherClassMethods
         # Loads the attacher from the data, and triggers its instance AWS Lambda
         # processing method. Intended to be used in a background job.
-        def lambda_process(attacher_class, record_class, record_id, name, file_data)
+        # @param [Symbol, nil] server the server of a Sequel record that is not on the default server, for example its
+        #   shard
+        # rubocop:disable-next Metrics/ParameterLists
+        def lambda_process(attacher_class, record_class, record_id, name, file_data, server: nil)
           attacher_class = Object.const_get(attacher_class)
-          record         = find_record(Object.const_get(record_class), record_id)
+          record         = find_record(Object.const_get(record_class), record_id, server)
 
           attacher = attacher_class.retrieve(model: record, name: name, file: file_data)
           attacher.lambda_process
@@ -171,7 +174,13 @@ class Shrine
           return false unless pair?(context['record']) && context['record'].first.is_a?(String)
           return false unless pair?(context['file']) && context['file'].all?(String)
 
-          http_url?(context['callback_url'])
+          server_name?(context['server']) && http_url?(context['callback_url'])
+        end
+
+        # The context of a Sequel record on another server than the default one names that server.
+        # @return [Boolean] true for the name of a server, and for a context with no server
+        def server_name?(server)
+          server.nil? || server.is_a?(String)
         end
 
         def pair?(value)
@@ -206,7 +215,7 @@ class Shrine
         # @raise the error of the model if the record does not exist
         def context_attacher(context)
           class_name, id = context['record']
-          find_record(Object.const_get(class_name), id).__send__(:"#{context['name']}_attacher")
+          find_record(Object.const_get(class_name), id, context['server']).__send__(:"#{context['name']}_attacher")
         end
 
         # A request is valid only while the record holds the file that the function got.
@@ -232,12 +241,17 @@ class Shrine
         #
         # For a class with no cache plugin, `find_record` calls `with_pk!`. A `with_pk!` of the application that has
         # a cache of its own can thus return an older record.
+        #
+        # The record of a Sequel model can be on another server than the default one, for example on a shard of the
+        # `sharding` plugin. The job or the context of the function then names that server. `find_record` reads such a
+        # row through the dataset of the model on that server.
         # @raise [Sequel::NoMatchingRow] if the table of a Sequel model does not hold the row
-        def find_record(record_class, id)
+        def find_record(record_class, id, server = nil)
           return record_class.find(id) unless record_class.respond_to?(:with_pk!)
 
-          record = if record_class.respond_to?(:cache_get_pk)
-                     record_class.dataset.first!(record_class.qualified_primary_key_hash(id))
+          record = if server || record_class.respond_to?(:cache_get_pk)
+                     dataset = server ? record_class.dataset.server(server.to_sym) : record_class.dataset
+                     dataset.first!(record_class.qualified_primary_key_hash(id))
                    else
                      record_class.with_pk!(id)
                    end
@@ -310,7 +324,8 @@ class Shrine
         #
         # The `context` attribute of the payload holds the class name and the primary key of the DB record, and the
         # attachment name. It also holds the storage and the id of the cached file, the attacher class name and the
-        # callback URL. The payload also holds the cached file hash object and the generated path.
+        # callback URL. For a Sequel record on another server than the default one, it holds the name of that server
+        # too. The payload also holds the cached file hash object and the generated path.
         #
         # After the AWS Lambda function invocation, a `Shrine::Error` will be raised if the response is containing
         # errors. No more response analysis is performed, because Lambda is invoked asynchronously (note the
@@ -420,9 +435,7 @@ class Shrine
         # thus gives `atomic_persist` a reload that locks the row in a transaction on the server of the record.
         # @return [Hash] the `reload` option for `atomic_persist`, or an empty hash for any other record
         def lambda_reload_option
-          return {} unless defined?(::Sequel::Model) && record.is_a?(::Sequel::Model)
-
-          server = record.this.opts[:server]
+          server = lambda_record_server
           return {} unless server
 
           { reload: ->(&block) { record.db.transaction(server: server) { block.call(record.dup.lock!) } } }
@@ -441,7 +454,14 @@ class Shrine
                       'file'         => [cached_file.storage_key.to_s, cached_file.id],
                       'shrine_class' => self.class.name,
                       'callback_url' => callback_url }
+          server = lambda_record_server
+          context['server'] = server.to_s if server
           JSON.parse(context.to_json)
+        end
+
+        # @return [Object, nil] the server that the dataset of a Sequel record names, or nil for any other record
+        def lambda_record_server
+          record.this.opts[:server] if defined?(::Sequel::Model) && record.is_a?(::Sequel::Model)
         end
 
         # The primary key of a Sequel model can have a name other than `id`.
@@ -633,7 +653,8 @@ class Shrine
         # @raise the error of the model if the record is not in the database
         def lambda_record_holds?(cached_file)
           attacher = lambda_uncached do
-            self.class.__send__(:find_record, record.class, lambda_record_id).__send__(:"#{name}_attacher")
+            found = self.class.__send__(:find_record, record.class, lambda_record_id, lambda_record_server)
+            found.__send__(:"#{name}_attacher")
           end
           self.class.__send__(:holds_file?, attacher, [cached_file.storage_key.to_s, cached_file.id])
         end

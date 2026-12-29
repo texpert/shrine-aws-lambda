@@ -1186,27 +1186,56 @@ RSpec.describe Shrine::Plugins::AwsLambda do
          a_string_matching(/\AUPDATE .+stored\.png.+ -- s1\z/), 'COMMIT -- s1']
       end
 
-      context 'when the dataset of the model names the server' do
-        let(:user_class) { stub_const('SequelUser', Class.new(Sequel::Model(database[:users].server(:s1)))) }
-
+      shared_examples 'a record of the server s1' do
         it 'locks the row and saves the record in one transaction on that server' do
-          attacher = user_class.first.avatar_attacher
+          attacher = record.avatar_attacher
           database.sqls
 
           expect(attacher.lambda_save(result)).to be_truthy
           expect(database.sqls).to match(one_transaction_on_the_server)
         end
+
+        it 'reads the record on that server before the invocation, and names the server in the context' do
+          attacher = record.avatar_attacher
+          database.sqls
+          attacher.lambda_process
+
+          expect(database.sqls).to contain_exactly(a_string_matching(/\ASELECT .+ -- s1\z/))
+          expect(payload.dig('context', 'server')).to eql('s1')
+        end
+
+        it 'reads the record of a callback request on the server that its context names' do
+          body = { context: lambda_context('SequelUser', 2, 'cached.png', server: 's1'), original: {} }.to_json
+          database.sqls
+          attacher, = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)
+
+          expect(database.sqls).to contain_exactly(a_string_matching(/\ASELECT .+ -- s1\z/))
+          expect(attacher.record.this.opts[:server]).to be(:s1)
+        end
+      end
+
+      context 'when the dataset of the model names the server' do
+        let(:user_class) { stub_const('SequelUser', Class.new(Sequel::Model(database[:users].server(:s1)))) }
+
+        def record = user_class.first
+
+        it_behaves_like 'a record of the server s1'
       end
 
       context 'when the record comes from a shard of the sharding plugin of Sequel' do
         let(:user_class) { stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :sharding }) }
 
-        it 'locks the row and saves the record in one transaction on that shard' do
-          attacher = user_class.server(:s1).first.avatar_attacher
-          database.sqls
+        def record = user_class.server(:s1).first
 
-          expect(attacher.lambda_save(result)).to be_truthy
-          expect(database.sqls).to match(one_transaction_on_the_server)
+        it_behaves_like 'a record of the server s1'
+
+        it 'reads the record of the job on the server that the job names' do
+          database.sqls
+          Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                          { 'id' => 'cached.png', 'storage' => 'cache' }, server: :s1)
+
+          expect(database.sqls).to all(end_with('-- s1'))
+          expect(payload.dig('context', 'server')).to eql('s1')
         end
       end
     end

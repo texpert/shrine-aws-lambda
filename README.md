@@ -224,7 +224,8 @@ It refuses the request if the record no longer holds the file that the function 
 
 A Lambda function of your own must return the context of its payload with its result. The plugin needs the attributes
 `record`, `name`, `file` and `callback_url` of the context, without a change. It refuses a result that lacks one of
-them.
+them. The context of a Sequel record on another server than the default one also has the attribute `server`, with
+which the plugin finds the record.
 
 Such a function must sign only the headers `host` and `x-amz-date` of its request, and `x-amz-security-token` when its
 credentials have a session token. The plugin refuses a request that signs another header, for example `content-type`
@@ -456,7 +457,8 @@ end
 ```
 
 The block sends `record.id`, the primary key of an Active Record model. For a Sequel model, send `record.pk`, because
-its primary key can have another name.
+its primary key can have another name. For a Sequel record on another server, for example on a shard, also give that
+server to `lambda_process`, as the keyword argument `server`.
 
 Then the job file should be implemented:
 
