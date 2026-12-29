@@ -364,7 +364,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       # The signer writes the date into its `Authorization` header, where a space or an equals sign divides the parts.
       context 'when the X-Amz-Date header has a space or an equals sign' do
-        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
         let(:body) { { context: lambda_context('User', user.id, cached_data['id']), original: {} }.to_json }
 
         ['a b', '=', 'a=b'].each do |date|
@@ -398,8 +397,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       context 'when the request is signed with the key of its context' do
-        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
-
         before { user.update_column(:avatar_data, cached_data.to_json) }
 
         # Each request has one defect and the signature for its own callback URL, so only the check of that defect
@@ -541,7 +538,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       context 'when the record does not exist' do
-        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
         let(:body) { { context: lambda_context('User', 0, cached_data['id']), original: {} }.to_json }
 
         it 'returns false for a request with a wrong signature, and does not read the record' do
@@ -557,7 +553,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       context 'when the class name of the model has a letter outside ASCII' do
-        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
         let(:user_class) do
           user_class = stub_const('Élève', Class.new(ActiveRecord::Base))
           user_class.table_name = :users
@@ -574,7 +569,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       context 'when the uploader overrides the callback URL' do
-        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
         let(:body) do
           { context:  lambda_context('User', user.id, cached_data['id'], callback_url: 'https://example.com/other'),
             original: {} }.to_json
@@ -596,8 +590,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       context 'when the request has a well-formed AWS signature' do
-        let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
-
         context 'when the secret is the key that the plugin derives for the attachment' do
           before { user.update_column(:avatar_data, cached_data.to_json) }
 
@@ -712,7 +704,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   end
 
   describe 'a record with a json column' do
-    let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }
     let(:body) { { context: lambda_context('User', user.id, 'cached.png'), original: original }.to_json }
     let(:shrine) do
@@ -1033,7 +1024,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   end
 
   describe 'a Sequel record in an application without Active Record' do
-    let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:original) { { 'id' => 'original.png', 'storage' => 'store', 'metadata' => { 'key' => 'big_secret' } } }
     let(:body) { { context: lambda_context('SequelUser', user.id, 'cached.png'), original: original }.to_json }
     let(:uploader) do
@@ -1090,7 +1080,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
   end
 
   describe 'a Sequel record with a composite primary key' do
-    let(:settings) { super().merge(callback_url: 'https://example.com/lambda') }
     let(:uploader) { stub_const('SequelUploader', Class.new(Shrine) { plugin :sequel }) }
     let(:database) { Sequel.sqlite }
     let(:user_class) do
@@ -1132,7 +1121,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
     end
   end
 
-  describe 'the background job of a Sequel record' do
+  describe 'the background job and the callback request of a Sequel record' do
     let(:cached_data) { { 'id' => 'cached.png', 'storage' => 'cache', 'metadata' => { 'filename' => 'aurel.png' } } }
     let(:client) { Aws::Lambda::Client.new(stub_responses: { invoke: { status_code: 202 } }) }
     let(:payload) { JSON.parse(client.api_requests.last[:params][:payload]) }
@@ -1178,8 +1167,9 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
-    # A write through the dataset runs no hook of the model, so the cache keeps the older record.
-    context 'when the cache of the caching plugin of Sequel holds an older record' do
+    # In some of these examples, the cache holds an older record. A write through the dataset runs no hook of the
+    # model, so the cache keeps the record.
+    context 'when the model has the caching plugin of Sequel' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
         database.create_table(:users) do
@@ -1366,7 +1356,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
-    # The plugin loads each record of the table once, and a later write does not change its cache.
+    # The `static_cache` plugin loads each record of the table once, and a later write does not change its cache.
     context 'when the model has the static_cache plugin of Sequel' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
@@ -1489,8 +1479,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
-    # Two jobs read the record four times. A read through `with_pk!` of the dataset raised an error for such a key
-    # from the third read.
+    # Two jobs read the record four times. `with_pk!` of a Sequel dataset raises an error for a time key from the
+    # third read.
     context 'when the primary key is a time' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
@@ -1571,6 +1561,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         user.save!
         user.reload.avatar_data
 
+        expect(aws_lambda_client.api_requests.size).to be(1)
         expect(user.avatar.storage_key).to be(:cache)
         expect(user.avatar.metadata['filename']).to eql(filename)
         expect(user.avatar.metadata['mime_type']).to eql('image/png')
@@ -1618,7 +1609,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: nil)
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
 
-        expect { user.save! }.to raise_error(NoMethodError)
+        expect { user.save! }.to raise_error(NoMethodError, /transform_values/)
         expect(aws_lambda_client.api_requests).to be_empty
       end
 
@@ -1787,7 +1778,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         user.save!
 
         payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
-        expect(payload['storages'].keys).to eql(%w[cache store])
+        expect(payload['storages']).to eql('cache' => { 'name' => 'other-cache' },
+                                           'store' => { 'name' => 'other-store' })
       end
 
       # The `transform_values` of the delegator reads only the entries that the options object holds itself.
@@ -1837,12 +1829,14 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: %i[cache other_store])
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
 
-        expect { user.save! }.to raise_error(NoMethodError)
+        expect { user.save! }.to raise_error(NoMethodError, /transform_values/)
         expect(aws_lambda_client.api_requests).to be_empty
       end
 
-      it 'sends the storages of an object that is no Hash and responds to transform_values' do
+      it 'sends the storages of an object with a transform_values method, and does not call its to_hash method' do
         storages = Class.new do
+          def to_hash = raise('The plugin must not call this method.')
+
           def transform_values(&)
             { cache: { name: 'other-cache' }, store: { name: 'other-store' } }.transform_values(&)
           end
