@@ -370,8 +370,9 @@ class Shrine
         #   file. The method also raises this error if the attacher cannot return the data that it loaded, for example
         #   for derivatives that are one file. The same applies to data with a value that JSON cannot hold, and to
         #   data whose JSON form the attacher cannot load. In each of these cases, the record keeps its cached file.
-        # @raise the error of the model if the record no longer exists. A Sequel model also raises an error when one
-        #   of its hooks stops the save, unless the application changed `raise_on_save_failure`.
+        # @raise the error of the model if the record no longer exists. If the record of a Sequel model with an async
+        #   dataset no longer exists, the method raises `NoMethodError` instead. A Sequel model also raises an error
+        #   when one of its hooks stops the save, unless the application changed `raise_on_save_failure`.
         def lambda_save(result)
           column_value = loaded_result(result).column_data
           saved = lambda_uncached do
