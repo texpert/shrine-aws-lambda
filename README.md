@@ -289,9 +289,10 @@ or `x-amz-content-sha256`.
   With the default options of `static_cache`, a model refuses each save. For a record of such a model,
   `lambda_process` raises an error and starts no function.
 - **A Sequel model with an async dataset.** With the `async_thread_pool` extension of Sequel, a model can have an
-  async dataset. For such a model, the check and the write of `lambda_save` do not run in one transaction. A write
-  of another process between them is thus lost. For a record that no longer exists, `lambda_save` raises
-  `NoMethodError`, and not the error of the model.
+  async dataset. For such a model, the check and the write of `lambda_save` can run outside the transaction of
+  Shrine's `atomic_persist`. `lambda_save` can then overwrite an attachment that another process saved between the
+  check and the write. For a record that no longer exists, `lambda_save` raises `NoMethodError`, and not the error
+  of the model.
 
 #### Usage
 
