@@ -31,7 +31,7 @@ Shrine-AWS-Lambda's setup. So, the invoking application must provide a HTTP endp
 #### Requirements
 
 Shrine-AWS-Lambda needs Ruby 3.3 or later and [Shrine] 3.11 or later. For Ruby 2.7 to 3.2, or for [Shrine] 3.4 to 3.10,
-use the 0.2.1 release.
+use the 0.2.1 release. An application that uses Active Record needs Active Record 8.0 or later.
 
 #### Setup
 
@@ -59,21 +59,47 @@ either in the [Shrine] initializer, or in [default profile][AWS profiles] in the
 
 Also, for Lambda functions to work, various [AWS Lambda permissions] should be managed on the [Amazon Web Services] side.
 
-Add to the [Shrine]'s initializer file the Shrine-AWS-Lambda plugin registration with the `:callback_url` parameter, 
-and the [AWS Lambda] functions list retrieval call (which will retrieve the functions list on application initialization 
-and will store the list into the `Shrine.opts[:lambda_function_list]` for further checking):
+In the initializer file of [Shrine], register the Shrine-AWS-Lambda plugin with the `:callback_url` and
+`:signing_secret` parameters. Then call `Shrine.lambda_function_list`. This call gets the functions list from
+[AWS Lambda] when the application starts, and stores it in `Shrine.opts[:lambda_function_list]` for the checks of
+`lambda_process`:
 
 ```ruby
 # config/initializers/shrine.rb:
 
 # ...
 
-  shrine.plugin :aws_lambda, s3_options.merge(callback_url: "https://#{ENV.fetch('APP_HOST')}/lambda")
+  # Set `signing_secret` before this call. The text after this block gives two examples.
+  Shrine.plugin :aws_lambda, s3_options.merge(callback_url:   "https://#{ENV.fetch('APP_HOST')}/lambda",
+                                              signing_secret: signing_secret)
   Shrine.lambda_function_list
 ```
 
+The `:signing_secret` parameter is a long random value that only the application knows. The plugin derives from it the
+key that the Lambda function signs its request with, so the record does not hold this key. The plugin raises an error
+when the value is empty or not a `String`. The job that calls `lambda_process` and the endpoint that receives the request must use the
+same value. When the value changes, the application refuses the result of each function that already runs.
+
+A [Rails] application can derive the value from its `secret_key_base`:
+
+```ruby
+  signing_secret = OpenSSL::HMAC.hexdigest('SHA256', Rails.application.secret_key_base, 'shrine-aws-lambda')
+```
+
+It can also keep a value of its own in its credentials, which `bin/rails secret` can make:
+
+```ruby
+  signing_secret = Rails.application.credentials.aws[:lambda_signing_secret]
+```
+
+Do not call `Rails.application.key_generator` in an initializer or in a `to_prepare` block. Rails can then derive the
+keys of its cookies with another digest, and the application then cannot read its older cookies.
+
 By default, Shrine-AWS-Lambda is using the S3 bucket named `:cache` for retrieving the original file, and the `:store` 
 named S3 bucket for storing the resulting files.
+
+Shrine-AWS-Lambda saves the records through the `activerecord` or the `sequel` plugin of [Shrine], so load one of them in
+the Shrine initializer.
 
 Shrine-AWS-Lambda uses the [Shrine backgrounding plugin] for asynchronous operation, so this plugin should be also 
 included into the Shrine's initializer.
@@ -121,7 +147,10 @@ else
                           "https://#{ENV['APP_HOST'] || 'localhost'}/rapi/lambda"
                          end
 
-   Shrine.plugin :aws_lambda, s3_options.merge!(callback_url: lambda_callback_url)
+   Shrine.plugin :aws_lambda, s3_options.merge!(
+     callback_url:   lambda_callback_url,
+     signing_secret: OpenSSL::HMAC.hexdigest('SHA256', Rails.application.secret_key_base, 'shrine-aws-lambda')
+   )
    Shrine.lambda_function_list
   end
 end
@@ -167,20 +196,116 @@ catching the Lambda callback requests.
 #### How it works
 
 Shrine-AWS-Lambda works in such a way that an "assembly" should be created in the `LambdaUploader`, which contains all 
-the information about how the file should be processed. A random generated string is appended to the assembly, stored 
-into the cached file metadata, and used by the Lambda function to sign the requests to the `:lambda_callback_url`, 
-along with the AWS `:access_key_id` from the AWS credentials Lambda function is running with.
+the information about how the file should be processed. The plugin derives a signing key from the `:signing_secret`,
+the record, the attachment name and the cached file. The plugin adds the key to the assembly, in the metadata of the cached file.
+The Lambda function signs its requests to the `:callback_url` with this key and with the AWS `:access_key_id` of its own
+credentials. The record does not hold the key.
+
+The plugin sends the key in the metadata field `key` of the cached file, so this field is reserved. In the assembly,
+the plugin replaces a value that the application stored in this field. It also removes the field from the result that
+it stores. An application that stores its own value in this field must use another name.
 
 Processing itself happens asynchronously - the invoked Lambda function will issue a PUT HTTP request to the  
-`:lambda_callback_url`, specified in the Shrine's initializer, with the request's payload containing the processing  
-results.
+`:callback_url`, specified in the Shrine's initializer, with the request's payload containing the processing  
+results. If the uploader overrides `callbackURL` in the assembly, the function sends its request to that URL.
+A callback URL must be an HTTP or HTTPS URL with a host, and it can have 2,048 bytes at most. The plugin must also be
+able to sign a request for it, which it cannot do for some queries, for example `?a=1&&b=2`. The plugin refuses each
+request of the function for a URL that does not meet these conditions. For such a URL, `lambda_process` thus raises an
+error and starts no function.
 
-The request should be intercepted by a endpoint at the `:lambda_callback_url`, and its payload transferred to the 
-`lambda_save` method on successful request authorization. 
+An endpoint of the application at this URL receives the request. The endpoint authorises the request, and then gives
+the result to the `lambda_save` method.
 
-The authorization is calculating the HTTP request signature using the random string stored in the cached file and 
-the AWS Lambda function's `:access_key_id` received in the request authorization header. Then, the calculated 
-signature is compared to the received in the same authorization header AWS Lambda signature.
+To authorise the request, the plugin derives the key again, from the context that the function returns with its
+result. It calculates the signature of the request with this key and with the `:access_key_id` of the function, which
+the `Authorization` header of the request holds. Then it compares this signature with the signature in the same
+header. Only after this check, the plugin reads the record that the context names.
+It refuses the request if the record no longer holds the file that the function got.
+
+A Lambda function of your own must return the context of its payload with its result. The plugin needs the attributes
+`record`, `name`, `file` and `callback_url` of the context, without a change. It refuses a result that lacks one of
+them. The context of a Sequel record on another server than the default one also has the attribute `server`, with
+which the plugin finds the record.
+
+Such a function must sign only the headers `host` and `x-amz-date` of its request, and `x-amz-security-token` when its
+credentials have a session token. The plugin refuses a request that signs another header, for example `content-type`
+or `x-amz-content-sha256`.
+
+#### Limits
+
+- **One invocation at a time for each cached file of an attachment.** The plugin derives the signing key from the
+  `:signing_secret`, the record, the attachment name and the cached file. All invocations for the same record,
+  attachment name and cached file thus get the same key. The plugin accepts a result of each of them while the record
+  holds that cached file. `lambda_authorize` refuses a result when the record holds another file, for example the
+  stored file of an earlier result. Do not run two invocations for one cached file of an attachment at the same time.
+
+  `lambda_save` stores no result when the attachment in the database changed after `lambda_authorize` read the
+  record. It compares the file in the database with the file that the function got. The endpoint can thus reload or
+  lock the record between these two calls.
+- **One secret for each environment.** Give each environment a `:signing_secret` of its own. With one secret in two
+  environments, each of them can accept a request that the function signed for the other. An environment accepts
+  such a request when its record with the same class and primary key holds the same cached file in the same
+  attachment. For example, a staging database that is a copy of the production database holds such records.
+- **The form of the callback URL.** The plugin and the function must sign the same text for the URL, and they write
+  some URLs in different forms. For a URL that breaks one of the rules below, the application can lose each result.
+  `lambda_process` raises an error only for some of those URLs. The rules cover the usual forms of a URL, and not
+  each unusual form, so test one upload with each new callback URL. With the [lambda-image-resize] function, use a
+  URL that follows each rule:
+  - The scheme and the host are in lower case. The host has no percent escape, and the URL has no default port
+    (`:443` for HTTPS, `:80` for HTTP).
+  - The URL has no user name and no password, because the function does not send them.
+  - The path has no `//`, no `.` segment, no `..` segment and no `'`.
+  - A name or a value of the query holds an ASCII letter, a digit, `-`, `_`, `.` and `~` as they are. It holds each
+    other character as a percent escape of its UTF-8 bytes, with upper-case hexadecimal digits, for example `%2B`
+    for `+`.
+  - The query has no `&&`, and it does not start with `&`.
+  - The names of the query sort in the same order with their percent escapes and without them. For example, the
+    function sorts the name `user%5Bid%5D` after `userToken`, and the plugin sorts it before.
+- **A large integer as the primary key.** The function gets the primary key of the record in JSON, and returns it. A
+  JavaScript function changes some integers above 2**53 (9,007,199,254,740,992). The plugin then refuses each result
+  for that record.
+- **A time as the primary key.** The function gets the primary key in JSON, where a time is a `String` by default,
+  and returns it. By default, Active Support writes a time with three decimals of a second, and JSON without Active
+  Support writes whole seconds. `lambda_authorize` looks for the record with this `String`, and it raises the error
+  of the model if the model does not find the record. The model does not find a key with a part of a second that
+  the `String` lacks. With three decimals, an example is a key with a part below one millisecond.
+
+  The plugin does not support a time key that JSON holds as an object. `json/add/time` can make JSON hold a `Time`
+  as an object. `json/add/time` does not change the JSON form of an `ActiveSupport::TimeWithZone`. By default, a
+  time key of Active Record in a Rails application is an `ActiveSupport::TimeWithZone`.
+- **A rollback in a callback of the model.** `lambda_save` saves the record inside the transaction of Shrine's
+  `atomic_persist`, as the promotion of Shrine does. `raise ActiveRecord::Rollback` in an `after_save` callback thus
+  does not roll the save back: `lambda_save` returns nil, and the record holds the stored file.
+- **A cache of the model.** `lambda_process` starts the function only while the record in the database holds the
+  cached file. `lambda_save` stores a result only while that record holds the file that the function got. For these
+  two checks, the plugin turns off the query cache of Active Record. It also reads a Sequel model with the `caching`
+  or the `static_cache` plugin through the dataset of the model, and not through its cache. The plugin thus does
+  not call a lookup method that the application defines for such a model, for example `with_pk!`.
+
+  A Sequel database can have a `:read_only` server, for example a replica that holds older data. The plugin then
+  reads the record on the default server. It reads a record on another server, for example on a shard, on that
+  server. The same applies to a record of a model whose dataset names a server. For such a database, the plugin does
+  not call a lookup method of the application, such as `with_pk!`. For any Sequel database, it also calls no such
+  method when the job or the context names the server of the record.
+
+  Sequel still reads an associated record on the `:read_only` server. If the model reads the data of the attachment
+  from such a record, the two checks can read older data.
+
+  The plugin cannot turn off a cache of another kind, for example a cache of the application. A Sequel model can
+  also read the data of the attachment from an associated record of a model with the `caching` plugin. The two
+  checks can then read older data from that cache.
+
+  With the default options of `static_cache`, a model refuses each save. For a record of such a model,
+  `lambda_process` raises an error and starts no function.
+- **A Sequel model with an async dataset.** With the `async_thread_pool` extension of Sequel, a model can have an
+  async dataset. For such a model, the check and the write of `lambda_save` can run outside the transaction of
+  Shrine's `atomic_persist`. `lambda_save` can then overwrite an attachment that another process saved between the
+  check and the write. For a record that no longer exists, `lambda_save` raises `NoMethodError`, and not the error
+  of the model.
+- **The data of the attachment in another row.** `lambda_save` compares the files and saves the record under the
+  lock that Shrine's `atomic_persist` takes on the row of the record. A model can keep the data of the attachment
+  in another row, for example in the row of an association. That lock does not cover such a row. Another process
+  can then save an attachment between the check and the write, and `lambda_save` can store the result over it.
 
 #### Usage
 
@@ -212,7 +337,7 @@ class LambdaUploader < Uploader
     assembly = { function: 'ImageResizeOnDemand' } # Here the AWS Lambda function name is specified
 
     # Check if the original file format is a image format supported by the Sharp.js library
-    if %w[image/gif image/jpeg image/pjpeg image/png image/svg+xml image/tiff image/x-tiff image/webm]
+    if %w[image/gif image/jpeg image/pjpeg image/png image/svg+xml image/tiff image/x-tiff image/webp]
       .include?(io&.data&.dig('metadata', 'mime_type'))
       case context[:name]
         when :avatar
@@ -249,25 +374,46 @@ The default options used by Shrine-AWS-Lambda plugin are the following:
 ```ruby
   { callbackURL:    Shrine.opts[:callback_url],
     copy_original:  true,
-    storages:       Shrine.buckets_to_use(%i[cache store]),
+    storages:       { 'cache' => { name: 'cache_bucket_name', prefix: 'cache' },
+                      'store' => { name: 'store_bucket_name', prefix: 'store' } },
     target_storage: :store }
 ```
+
+The plugin takes the bucket name and the prefix in `storages` from the `:cache` and `:store` storages of [Shrine].
 
 These options could be overridden in the `LambdaUploader` specifying them as the `assembly` keys:
 
 ```ruby
   assembly[:callbackURL]    = some_callback_url
   assembly[:copy_original]  = false               # If this is `false`, only the processed file versions will be stored     
-  assembly[:storages]       = Shrine.buckets_to_use(%i[cache store other_store])
   assembly[:target_storage] = :other_store
+  assembly[:storages]       = %i[cache store other_store].to_h do |key|
+    storage = Shrine.storages[key]
+    [key.to_s, { name: storage.bucket.name, prefix: storage.prefix }]
+  end
 ```
+
+A key of the `assembly` hash, or of a hash in `storages`, can be a `Symbol` or a `String`. The plugin reads
+`'callbackURL'` as `:callbackURL`. Give each storage one time in `storages`. For a name that the hash
+gives as a `String` and as a `Symbol`, the function gets the later entry. In place of a hash, `storages` can be
+an object with an `each_pair` method, for example a `Struct`. It can also be an `Array` of pairs of a name and a
+storage.
+
+Your `storages` hash replaces the default one, so name each storage that the function reads or writes.
+`lambda_process` raises an error and starts no function when `storages` lacks the storage of the cached file. It
+does the same for the target storage when `copy_original` is true, and for the storage of each version. Each version
+must thus name its storage in the `:storage` key: the plugin does not use `:target_storage` in its place.
+
+The [lambda-image-resize] function also needs the `:acl` upload option of each storage that it writes to. Thus add
+`other_store` to the `upload_options` plugin of the uploader.
 
 Any S3 buckets could be specified, as long as the buckets are defined in the Shrine's initializer file.
 
 
 #### Webhook
 
-A `:callbackUrl` endpoint should be implemented to catch the [AWS Lambda] processing results, authorize, and save them. 
+Implement an endpoint at the `:callback_url`. It receives the result of the [AWS Lambda] function, authorises the
+request and saves the result.
 Here is an example of a [Roda] endpoint:
 
 ```ruby
@@ -321,6 +467,11 @@ unless Rails.env.test?
 end
 ```
 
+The block sends `record.id`, the primary key of an Active Record model. For a Sequel model, send `record.pk`, because
+its primary key can have another name. A Sequel record can be on another server than the default one, for example on a
+shard. For such a model, also send `server: record.this.opts[:server]`, and give it to `lambda_process` as a keyword
+argument. The value is nil for a record on the default server.
+
 Then the job file should be implemented:
 
 ```ruby
@@ -330,9 +481,7 @@ Then the job file should be implemented:
 
 class LambdaPromoteJob < Que::Job
   def run(...)
-    ActiveRecord::Base.transaction do
-     Shrine::Attacher.lambda_process(...)
-    end
+    Shrine::Attacher.lambda_process(...)
   end
 end
 ```
@@ -377,7 +526,8 @@ run, which a newer run does not stop.
 
 #### Changelog
 
-Each pull request adds its entry to the `CHANGELOG.md` file. Only the pull request of a release has no entry of its own.
+Each pull request adds one entry to the `CHANGELOG.md` file, also when it has many commits or corrects many defects.
+The description of the pull request holds the details. Only the pull request of a release has no entry of its own.
 The author of the pull request writes the entry, whether a person or an AI agent. The entry goes into the `Unreleased`
 section at the top of the file, under one of the headings
 `**Breaking changes:**`, `**Implemented enhancements:**`, `**Fixed bugs:**` or `**Merged pull requests:**`:
