@@ -1262,6 +1262,44 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    # The lookup of the parent class returns the record of the subclass, which has another table name.
+    context 'when the cache of Sequel holds the record of a subclass with its own dataset' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          primary_key :id
+          String :kind
+          String :avatar_data, text: true
+        end
+        database.create_view(:admins, database[:users].where(kind: 'SequelAdmin'))
+        cache = Class.new do
+          def initialize = @records = {}
+          def get(key) = @records[key]
+          def set(key, record, _ttl) = @records[key] = record
+          def delete(key) = @records.delete(key)
+        end.new
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) do
+          plugin :caching, cache
+          plugin :single_table_inheritance, :kind
+        end)
+      end
+
+      after { database.disconnect }
+
+      it 'starts the function for a job that names the parent class' do
+        admin_class = stub_const('SequelAdmin', Class.new(user_class))
+        admin_class.set_dataset(database[:admins])
+        admin_class.set_primary_key(:id)
+        database[:users].insert(id: 2, kind: 'SequelAdmin', avatar_data: cached_data.to_json)
+        user_class[2]
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(client.api_requests.size).to be(1)
+      end
+    end
+
     context 'when the model has a dataset method with the name uncached' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
