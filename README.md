@@ -401,8 +401,10 @@ storage.
 
 Your `storages` hash replaces the default one, so name each storage that the function reads or writes.
 `lambda_process` raises an error and starts no function when `storages` lacks the storage of the cached file. It
-does the same for the target storage when `copy_original` is true, and for the storage of each version. The
-[lambda-image-resize] function also needs the `:acl` upload option of each storage that it writes to. Thus add
+does the same for the target storage when `copy_original` is true, and for the storage of each version. Each version
+must thus name its storage in the `:storage` key: the plugin does not use `:target_storage` in its place.
+
+The [lambda-image-resize] function also needs the `:acl` upload option of each storage that it writes to. Thus add
 `other_store` to the `upload_options` plugin of the uploader.
 
 Any S3 buckets could be specified, as long as the buckets are defined in the Shrine's initializer file.
