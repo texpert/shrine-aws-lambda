@@ -2026,24 +2026,6 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           expect(aws_lambda_client.api_requests.size).to be(1)
         end
 
-        # Active Record older than 7.2 gives the plugin no connection pool whose query cache it can turn off, and
-        # the stub has the same effect. `uncached` of the model class then turns off the query cache.
-        it 'raises an error for an older row in the query cache when the plugin gets no connection pool' do
-          user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
-          user.save!
-          other = { id: 'other.png', storage: 'cache', metadata: {} }.to_json
-          allow(user_class.connection_handler).to receive(:connection_pool_list).and_return([])
-
-          ActiveRecord::Base.cache do
-            attacher = User.find(user.id).avatar_attacher
-            ActiveRecord::Base.connection.raw_connection.execute("UPDATE users SET avatar_data = '#{other}'")
-
-            expect { attacher.lambda_process }
-              .to raise_error(Shrine::Plugins::AwsLambda::Error, /does not hold this file/)
-          end
-          expect(aws_lambda_client.api_requests.size).to be(1)
-        end
-
         # The model reads the data of the attachment with a query of its own. A model that keeps this data in the
         # row of an association does the same.
         it 'raises an error when the query cache holds older data of the attachment' do
@@ -2330,7 +2312,8 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
 
       # One block inside another for each pool needs a stack that grows with the number of pools. The stub of
-      # `connection_pool_list` returns one pool 20,000 times, which costs less time than 20,000 pools.
+      # `connection_pool_list` returns a list that holds one pool 20,000 times, which costs less time than 20,000
+      # pools.
       it 'starts the function for an application with 20,000 connection pools, and leaves each query cache on' do
         pool = avatar_class.connection_pool
         allow(user_class.connection_handler).to receive(:connection_pool_list).and_return(Array.new(20_000, pool))

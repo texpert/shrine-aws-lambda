@@ -7,7 +7,7 @@
 **Breaking changes:**
 
 - The gem needs Ruby 3.3 or later and Shrine 3.11 or later [\#6](https://github.com/texpert/shrine-aws-lambda/pull/6) ([texpert](https://github.com/texpert))
-- The plugin needs the new option `signing_secret`, from which it derives the signing key of a Lambda callback request. `lambda_authorize`, `lambda_save` and `lambda_process` also have corrections and new errors: the description of the pull request lists them [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
+- The plugin needs the new option `signing_secret`, from which it derives the signing key of a Lambda callback request. `lambda_authorize`, `lambda_save` and `lambda_process` also have corrections and new errors: the description of the pull request lists them. An application that uses Active Record needs Active Record 8.0 or later [\#11](https://github.com/texpert/shrine-aws-lambda/pull/11) ([texpert](https://github.com/texpert))
 
 **Merged pull requests:**
 

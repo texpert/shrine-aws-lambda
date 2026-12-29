@@ -31,7 +31,7 @@ Shrine-AWS-Lambda's setup. So, the invoking application must provide a HTTP endp
 #### Requirements
 
 Shrine-AWS-Lambda needs Ruby 3.3 or later and [Shrine] 3.11 or later. For Ruby 2.7 to 3.2, or for [Shrine] 3.4 to 3.10,
-use the 0.2.1 release.
+use the 0.2.1 release. An application that uses Active Record needs Active Record 8.0 or later.
 
 #### Setup
 
@@ -283,8 +283,7 @@ or `x-amz-content-sha256`.
 
   The plugin cannot turn off a cache of another kind, for example a cache of the application. A Sequel model can
   also read the data of the attachment from an associated record of a model with the `caching` plugin. The two
-  checks can then read older data from that cache. Active Record older than 7.2 has a second limit: the plugin
-  turns off only the query cache of the connection pool of the model.
+  checks can then read older data from that cache.
 
   With the default options of `static_cache`, a model refuses each save. For a record of such a model,
   `lambda_process` raises an error and starts no function.

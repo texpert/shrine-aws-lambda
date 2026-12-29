@@ -635,9 +635,7 @@ class Shrine
         #
         # An application can have hundreds of pools, for example one for each shard. One block inside another for
         # each pool needs a stack that grows with the number of pools. The method thus uses a loop: it turns off each
-        # cache that is on, and turns it on again after the block. The loop skips a pool without the method
-        # `disable_query_cache`, which a pool has from Active Record 7.2. With an older version, only the cache of
-        # the model class is thus off.
+        # cache that is on, and turns it on again after the block.
         #
         # For a record that is no Active Record model, `lambda_uncached` only runs the block. The class of such a
         # record can have a method `uncached` that does another thing.
@@ -647,8 +645,7 @@ class Shrine
         def lambda_uncached(&)
           return yield unless defined?(ActiveRecord::Base) && record.is_a?(ActiveRecord::Base)
 
-          pools = record.class.connection_handler.connection_pool_list(:all)
-          pools = pools.select { |pool| pool.respond_to?(:disable_query_cache) && pool.query_cache_enabled }
+          pools = record.class.connection_handler.connection_pool_list(:all).select(&:query_cache_enabled)
           begin
             pools.each(&:disable_query_cache!)
             record.class.uncached(&)
