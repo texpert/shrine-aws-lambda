@@ -3,6 +3,7 @@
 require 'active_record'
 require 'active_support/core_ext/hash/indifferent_access'
 require 'active_support/ordered_options'
+require 'delegate'
 require 'shrine'
 require 'shrine/plugins/activerecord'
 require 'shrine/plugins/sequel'
@@ -1787,6 +1788,32 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
         payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
         expect(payload['storages'].keys).to eql(%w[cache store])
+      end
+
+      # The `transform_values` of the delegator reads only the entries that the options object holds itself.
+      it 'sends the inherited storages of a delegator around an InheritableOptions' do
+        options = ActiveSupport::InheritableOptions.new(cache: { name: 'other-cache' }, store: { name: 'other-store' })
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: SimpleDelegator.new(options))
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload['storages']).to eql('cache' => { 'name' => 'other-cache' },
+                                           'store' => { 'name' => 'other-store' })
+      end
+
+      # The `each` of a Struct gives only its values, so the plugin does not read a Struct as a hash.
+      it 'raises an error and starts no function when the uploader gives a Struct as the storages' do
+        storages = Struct.new(:cache, :store).new({ name: 'other-cache' }, { name: 'other-store' })
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+        expect { user.save! }.to raise_error(NoMethodError, /transform_values/)
+        expect(aws_lambda_client.api_requests).to be_empty
       end
 
       it 'sends one storage for a name that the storages hash gives as a String and as a Symbol' do

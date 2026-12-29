@@ -532,18 +532,33 @@ class Shrine
         # JSON holds each name as a `String`. A hash can thus hold one storage two times, with a `String` name and
         # with a `Symbol` name. The copy then holds the later entry only.
         #
-        # A value that is no `Hash` stays as it is, and `prepare_assembly` calls `transform_values` on it. A value with
-        # a `to_hash` method and no `transform_values` method is the exception, for example the settings object of an
+        # A value with a `to_hash` method and no `transform_values` method is, for example, the settings object of an
         # application. The method reads the hash that `to_hash` of such a value returns.
+        #
+        # The method also reads a value that is no `Hash` and acts as one, for example a delegator around a hash. The
+        # `transform_values` of such a delegator does not read the entries that only `each` of its hash gives.
+        #
+        # Another value stays as it is, and `prepare_assembly` calls `transform_values` on it.
         # @return [Object] the copy, a plain `Hash`, of a value that the method reads. Another value stays as it is.
         def lambda_storages(storages)
           storages = storages.to_hash if !storages.respond_to?(:transform_values) && storages.respond_to?(:to_hash)
-          return storages unless storages.is_a?(Hash)
+          return storages unless lambda_acts_as_hash?(storages)
 
-          storages.each_with_object({}) do |(name, storage), copy|
+          copy = {}
+          storages.each do |name, storage|
             copy.delete_if { |other, _| other.to_s == name.to_s }
             copy[name] = storage
           end
+          copy
+        end
+
+        # A `Struct` has both methods, and its `each` gives only the values, so the plugin does not read it as a hash.
+        # @return [Boolean] true for a `Hash`, and for an object with the methods `each` and `each_pair` that is no
+        #   `Struct`
+        def lambda_acts_as_hash?(object)
+          return true if object.is_a?(Hash)
+
+          !object.is_a?(Struct) && object.respond_to?(:each_pair) && object.respond_to?(:each)
         end
 
         # The function returns its result for the record in the database. `lambda_authorize` accepts the result only
