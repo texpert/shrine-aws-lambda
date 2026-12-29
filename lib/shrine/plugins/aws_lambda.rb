@@ -321,8 +321,8 @@ class Shrine
         #   URL. Without this error, the function works and the application then refuses its result.
         # @raise [Shrine::Error] before the invocation, if the record in the database does not hold the file of the
         #   attacher. An example is an assignment that is not saved. Call the method after the save of the record.
-        # @raise [Shrine::Error] before the invocation, if the model of the record refuses each save. An example is a
-        #   Sequel model with the default options of the `static_cache` plugin.
+        # @raise [Shrine::Error] before the invocation, if the `static_cache` plugin of Sequel makes the model of the
+        #   record refuse each save. The default options of `static_cache` have this effect.
         # @raise the error of the model, before the invocation, if the record is not in the database
         def lambda_process
           cached_file = copy_of_cached_file
