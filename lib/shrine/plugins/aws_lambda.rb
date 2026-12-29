@@ -72,8 +72,9 @@ class Shrine
       end
 
       # The key that the Lambda function signs its request with. The record does not hold it. `lambda_process` and
-      # `lambda_authorize` derive it from the `signing_secret` option and from the context of the function: the class
-      # name and the primary key of the record, the attachment name, and the storage and the id of the cached file.
+      # `lambda_authorize` derive it from the `signing_secret` option and from the context of the function. The
+      # context names the class and the primary key of the record, the attachment name, and the storage and the id of
+      # the cached file.
       #
       # An uploader class gets a copy of the options of `Shrine` when the application defines it. A class from before
       # the load of the plugin thus has no copy of the secret, and the method then reads the option of `Shrine`.
@@ -111,7 +112,7 @@ class Shrine
         # Attacher. A request with a wrong signature thus reads no constant and no record.
         #
         # If the signatures are equal and the record still holds the file that the function got, it returns the
-        # attacher and the hash of the parsed result from Lambda, else - it returns false.
+        # attacher and the parsed result. Else it returns false.
         # @param [Hash] headers from the Lambda request
         # @option headers [String] 'User-Agent' The AWS Lambda function user agent
         # @option headers [String] 'Content-Type' 'application/json'
@@ -121,9 +122,9 @@ class Shrine
         # @param [String] body of the Lambda request
         # @return [Array] Shrine Attacher and the Lambda result (the request body parsed to a hash) if signature in
         #   received headers matches locally computed AWS signature
-        # @return [false] if signature in received headers doesn't match locally computed AWS signature, or if the
-        #   body does not have the format of a Lambda result, or if the record does not hold the file that the
-        #   function got
+        # @return [false] if the signature in the headers is not the signature that the method calculates. The method
+        #   also returns false for a body that does not have the format of a Lambda result. It does the same if the
+        #   record does not hold the file that the function got.
         # @raise the error of the model if the record of a correctly signed request does not exist, for example
         #   because the user deleted it
         def lambda_authorize(headers, body)
@@ -142,8 +143,9 @@ class Shrine
         # callback URL, and `lambda_authorize` calculates the same signature. The method thus signs an empty request
         # for the URL, with a key and a date of its own.
         # @param [Object] url the callback URL, in the form that the context of the function holds
-        # @return [Boolean] false if `lambda_authorize` refuses each request for this callback URL: the value is not an
-        #   HTTP URL with a host, it has more than 2,048 bytes, or the signer cannot sort its query
+        # @return [Boolean] false if `lambda_authorize` refuses each request for this callback URL. It refuses a value
+        #   that is not an HTTP URL with a host, or that has more than 2,048 bytes. It also refuses a URL whose query
+        #   the signer cannot sort.
         def lambda_callback_url?(url)
           return false unless http_url?(url)
 
@@ -153,8 +155,8 @@ class Shrine
 
         private
 
-        # The function sends JSON in UTF-8. `JSON.parse` keeps a byte sequence that is not valid UTF-8, and Ruby raises
-        # an error when it uses such a string, so the method refuses the body.
+        # The function sends JSON in UTF-8. `JSON.parse` keeps a byte sequence that is not valid UTF-8, and Ruby
+        # raises an error when it uses such a string. The method thus refuses such a body.
         # @return [Hash, nil] the parsed body, or nil if the body does not have the format of a Lambda result
         def parse_result(body)
           text = body.to_s.dup.force_encoding(Encoding::UTF_8)
@@ -220,8 +222,8 @@ class Shrine
         # `with_pk!`. It reads the row through the dataset of the model, which does not read the cache. The key of
         # that read has the primary key columns and the table name of `record_class`, with the values of `id`.
         #
-        # The read through the dataset does not call a lookup method that the application or another plugin
-        # defines for the model, such as `with_pk!` or `primary_key_lookup`. For example, the plugin
+        # The read through the dataset calls no lookup method of the model, such as `with_pk!` or
+        # `primary_key_lookup`. The application or another plugin can define such a method. For example, the plugin
         # `primary_key_lookup_check_values` of Sequel does not convert the type of `id` for such a class.
         #
         # With the default options of `static_cache`, the model refuses each save. `lambda_save` then raises
@@ -230,6 +232,9 @@ class Shrine
         # The lookup of a model with an async dataset returns a proxy of its result, and Ruby reads each proxy as
         # true. `with_pk!` thus raises no error for a row that is not there. Only `nil?` of the proxy tells that it
         # holds no record.
+        #
+        # For a class with no cache plugin, `find_record` calls `with_pk!`. A `with_pk!` of the application that has
+        # a cache of its own can thus return an older record.
         # @raise [Sequel::NoMatchingRow] if the table of a Sequel model does not hold the row
         def find_record(record_class, id)
           return record_class.find(id) unless record_class.respond_to?(:with_pk!)
@@ -258,8 +263,8 @@ class Shrine
         end
 
         # The date and the URL come from a request that is not authorised yet. The signer writes the date into its
-        # `Authorization` header, so a split of that header can lose the signature: the method reads the signature at
-        # the end of the header. The signer raises `ArgumentError` for a query that it cannot sort.
+        # `Authorization` header, so a split of that header can lose the signature. The method thus reads the
+        # signature at the end of the header. The signer raises `ArgumentError` for a query that it cannot sort.
         # @return [String, nil] the signature of the request, or nil if the signer cannot sign the request
         def calculate_signature(signer, date, body, url)
           signature = signer.sign_request(http_method: 'PUT',
@@ -299,11 +304,11 @@ class Shrine
       end
 
       module AttacherMethods
-        # Triggers AWS Lambda processing defined by the user in the uploader's `lambda_process_versions` method,
-        # first checking if the specified Lambda function is available (raising an error if not).
+        # Starts the AWS Lambda processing that the method `lambda_process_versions` of the uploader defines. First,
+        # it raises an error if the Lambda function of that method is not available.
         #
         # Derives a signing key from the `signing_secret` option, and passes the key to the Lambda function for
-        # signing the request. The key goes into the metadata of the cached file in the payload only: the record does
+        # signing the request. The key goes into the metadata of the cached file in the payload only. The record does
         # not get it, and this method does not save the record.
         #
         # The `context` attribute of the payload holds the class name and the primary key of the DB record, and the
@@ -347,14 +352,15 @@ class Shrine
         # result holds an array with the data hash of each version, or the data hash of one file. The function sends
         # one file when it made no versions and only copied the original file to the target storage.
         #
-        # Loads the file data of the result into a copy of the attacher, and deletes the signing key from the metadata
-        # of each file of that copy. A file that the copy loads from a hash shares its metadata hash with `result`, so
-        # that hash of `result` loses the key too. Converts the data of the copy to the format of the column (a JSON
-        # string, or a hash for a `json` or `jsonb` column), and writes it into the `attribute` of the Shrine
-        # attacher's record.
+        # Loads the file data of the result into a copy of the attacher. Deletes the signing key from the metadata of
+        # each file of that copy. A file that the copy loads from a hash shares its metadata hash with `result`, so
+        # that hash of `result` loses the key too. Converts the data of the copy to the format of the column: a JSON
+        # string, or a hash for a `json` or `jsonb` column. Writes it into the `attribute` of the record of the
+        # attacher.
         #
         # Saves the record without validation, through the `activerecord` or the `sequel` plugin of Shrine. After a
-        # successful save, loads the attachment again, so that the attacher and the record return the stored file.
+        # successful save, loads the attachment again, so that the attacher returns the stored file. A record whose
+        # own attacher is another object can still return the cached file.
         # @param [Hash] result
         # @return [Object] a truthy value after a successful save, else false or nil. The method returns false if the
         #   attachment in the database changed after the attacher loaded it. It also returns false if the record in
@@ -405,7 +411,7 @@ class Shrine
         # it reads the record.
         #
         # The method returns each value in the form that the function gets. `to_json` can write a value in another
-        # form than `JSON.generate` does, for example the `Time` of a primary key, and the endpoint derives the key from
+        # form than `JSON.generate` does, for example the `Time` of a primary key. The endpoint derives the key from
         # the form that the function returns.
         def lambda_context(cached_file, callback_url)
           context = { 'record'       => [record.class.name, lambda_record_id],
@@ -515,8 +521,8 @@ class Shrine
         end
 
         # A `Hash` subclass such as the `HashWithIndifferentAccess` of Active Support holds each `Symbol` key as a
-        # `String`, and its `transform_keys` returns such a hash. Its `to_hash` or its `to_h` can return such a hash
-        # too. The method thus writes the entries into a new `Hash`.
+        # `String`, and its `transform_keys` returns such a hash. The `to_hash` or the `to_h` of another subclass can
+        # return such a hash too. The method thus writes each entry that `each` gives into a new `Hash`.
         #
         # The method reads the entries with `each`, as `to_json` of Active Support does. The `each` of a subclass can
         # give entries that the hash does not hold itself. For example, an `InheritableOptions` of Active Support can
@@ -530,7 +536,8 @@ class Shrine
 
         # The method reads the hash with `each`, as `lambda_symbol_keys` does. The name of a storage keeps its class.
         # JSON holds each name as a `String`. A hash can thus hold one storage two times, with a `String` name and
-        # with a `Symbol` name. The copy then holds the later entry only.
+        # with a `Symbol` name. The copy then holds the later entry only. This is the later entry in the order of
+        # `each`, and not always the value that the object returns for the name.
         #
         # A value with a `to_hash` method and no `transform_values` method is, for example, the settings object of an
         # application. The method reads the hash that `to_hash` of such a value returns.
@@ -562,9 +569,10 @@ class Shrine
         end
 
         # The function returns its result for the record in the database. `lambda_authorize` accepts the result only
-        # while that record holds the file that the function got. The attacher can hold a file that the record in
-        # the database does not hold. Examples are the file of a new record, and a file that the application assigned
-        # and did not save. The method thus reads the record again, which costs at least one query.
+        # while that record holds the file that the function got. The attacher can hold a file that the record in the
+        # database does not hold. Examples are the file of a new record, and a file that the application assigned and
+        # did not save. The method thus reads the record again. This read costs at least one query, unless a lookup
+        # method of the application answers it from a cache of its own.
         #
         # A model can read the data of the attachment with a query of its own, for example from the row of an
         # association. The method thus also builds the attacher of the record inside the block of `lambda_uncached`.
@@ -578,13 +586,13 @@ class Shrine
         end
 
         # In a request or a job of Rails, the query cache of Active Record can hold the row of an earlier read of the
-        # record. The block must read the database. For an Active Record model, `lambda_uncached` thus runs the block
-        # inside `uncached` of the model class.
+        # record. The block needs the row that the database holds. For an Active Record model, `lambda_uncached` thus
+        # runs the block inside `uncached` of the model class.
         #
         # Each connection pool of Active Record has a query cache of its own. A model can read the data of the
-        # attachment through another pool, for example from the row of an association to a model of a second
-        # database. The method thus also turns off the query cache of each pool for the block. A pool has the method
-        # for this from Active Record 7.2. With an older version, only the cache of the model class is off.
+        # attachment through another pool. An example is the row of an association to a model of a second database.
+        # The method thus also turns off the query cache of each pool for the block. A pool has the method for this
+        # from Active Record 7.2. With an older version, only the cache of the model class is off.
         #
         # For a record that is no Active Record model, `lambda_uncached` only runs the block. The class of such a
         # record can have a method `uncached` that does another thing.
@@ -650,8 +658,8 @@ class Shrine
       module ClassMethods
         # Creates a new AWS Lambda client
         #
-        # `configure` also stores a known option with the value false. The client can raise `NoMethodError` for such
-        # a credential or region, so the client gets nil in its place, as for an option that is not set.
+        # `configure` also stores a known option with the value false. The client can raise `NoMethodError` for such a
+        # credential or region. The client thus gets nil in its place, as for an option that is not set.
         # @param (see Aws::Lambda::Client#initialize)
         def lambda_client(access_key_id:     opts[:access_key_id],
                           secret_access_key: opts[:secret_access_key],
