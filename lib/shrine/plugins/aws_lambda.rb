@@ -226,9 +226,6 @@ class Shrine
         # `primary_key_lookup`. The application or another plugin can define such a method. For example, the plugin
         # `primary_key_lookup_check_values` of Sequel does not convert the type of `id` for such a class.
         #
-        # With the default options of `static_cache`, the model refuses each save. `lambda_save` then raises
-        # `Sequel::HookFailed` for the result of the function.
-        #
         # The lookup of a model with an async dataset returns a proxy of its result, and Ruby reads each proxy as
         # true. `with_pk!` thus raises no error for a row that is not there. Only `nil?` of the proxy tells that it
         # holds no record.
@@ -324,6 +321,8 @@ class Shrine
         #   URL. Without this error, the function works and the application then refuses its result.
         # @raise [Shrine::Error] before the invocation, if the record in the database does not hold the file of the
         #   attacher. An example is an assignment that is not saved. Call the method after the save of the record.
+        # @raise [Shrine::Error] before the invocation, if the model of the record refuses each save. An example is a
+        #   Sequel model with the default options of the `static_cache` plugin.
         # @raise the error of the model, before the invocation, if the record is not in the database
         def lambda_process
           cached_file = copy_of_cached_file
@@ -338,6 +337,7 @@ class Shrine
             raise Error, 'The callback URL is not valid: `lambda_authorize` refuses each request for it!'
           end
 
+          raise Error, 'The model refuses each save, so it cannot store the result!' if lambda_model_refuses_saves?
           raise Error, 'The record in the database does not hold this file!' unless lambda_record_holds?(cached_file)
 
           prepare_assembly(assembly, cached_file, context)
@@ -606,6 +606,15 @@ class Shrine
           pools = pools.select { |pool| pool.respond_to?(:disable_query_cache) }
           uncached = pools.reduce(block) { |inner, pool| -> { pool.disable_query_cache(&inner) } }
           record.class.uncached(&uncached)
+        end
+
+        # With its default options, the `static_cache` plugin of Sequel makes a model refuse each save. Such a model
+        # class has the method `static_cache_allow_modifications?`, which then returns false. `lambda_save` cannot
+        # store the result of the function in a record of such a model.
+        # @return [Boolean] true if the static cache of the model class of the record refuses each save
+        def lambda_model_refuses_saves?
+          model = record.class
+          model.respond_to?(:static_cache_allow_modifications?) && !model.static_cache_allow_modifications?
         end
 
         def lambda_default_values

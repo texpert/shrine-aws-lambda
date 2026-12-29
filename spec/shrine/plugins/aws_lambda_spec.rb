@@ -1356,7 +1356,31 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    # With its default options, the `static_cache` plugin makes the model refuse each save.
+    context 'when the static_cache plugin of Sequel refuses each save of the model' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          primary_key :id
+          String :avatar_data, text: true
+        end
+        database[:users].insert(id: 2, avatar_data: cached_data.to_json)
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :static_cache })
+      end
+
+      after { database.disconnect }
+
+      it 'raises an error and starts no function' do
+        expect do
+          Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                          { 'id' => 'cached.png', 'storage' => 'cache' })
+        end.to raise_error(Shrine::Plugins::AwsLambda::Error, /refuses each save/)
+        expect(client.api_requests).to be_empty
+      end
+    end
+
     # The `static_cache` plugin loads each record of the table once, and a later write does not change its cache.
+    # With the option `frozen: false`, the model can save a record.
     context 'when the model has the static_cache plugin of Sequel' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
@@ -1365,7 +1389,7 @@ RSpec.describe Shrine::Plugins::AwsLambda do
           String :avatar_data, text: true
         end
         database[:users].insert(id: 2, avatar_data: cached_data.merge('id' => 'other.png').to_json)
-        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :static_cache })
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :static_cache, frozen: false })
       end
 
       after { database.disconnect }

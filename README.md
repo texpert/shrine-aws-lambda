@@ -286,8 +286,8 @@ or `x-amz-content-sha256`.
   checks can then read older data from that cache. Active Record older than 7.2 has a second limit: the plugin
   turns off only the query cache of the connection pool of the model.
 
-  With the default options of `static_cache`, a model refuses each save. `lambda_save` then raises
-  `Sequel::HookFailed`.
+  With the default options of `static_cache`, a model refuses each save. For a record of such a model,
+  `lambda_process` raises an error and starts no function.
 - **A Sequel model with an async dataset.** With the `async_thread_pool` extension of Sequel, a model can have an
   async dataset. For such a model, the check and the write of `lambda_save` do not run in one transaction. A write
   of another process between them is thus lost. For a record that no longer exists, `lambda_save` raises
