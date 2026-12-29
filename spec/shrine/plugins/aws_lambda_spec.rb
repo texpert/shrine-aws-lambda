@@ -1269,11 +1269,25 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
       it 'reads the record on the server that the dataset of the model names' do
         user_class.dataset = database[:users].server(:s1)
+        database.sqls
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(database.sqls).to all(end_with('-- s1'))
+        expect(client.api_requests.size).to be(1)
+      end
+
+      it 'reads the record of a model with the caching plugin on the default server' do
+        cache = Class.new do
+          def get(_key) = nil
+          def set(_key, _record, _ttl) = nil
+        end.new
+        user_class.plugin(:caching, cache)
         attacher = user_class.first.avatar_attacher
         database.sqls
         attacher.lambda_process
 
-        expect(database.sqls).to contain_exactly(a_string_matching(/\ASELECT .+ -- s1\z/))
+        expect(database.sqls).to contain_exactly(a_string_matching(/\ASELECT .+ LIMIT 1\z/))
       end
     end
 
