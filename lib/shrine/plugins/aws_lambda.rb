@@ -227,8 +227,8 @@ class Shrine
         # `primary_key_lookup_check_values` of Sequel does not convert the type of `id` for such a class.
         #
         # The lookup of a model with an async dataset returns a proxy of its result, and Ruby reads each proxy as
-        # true. `with_pk!` thus raises no error for a row that is not there. Only `nil?` of the proxy tells that it
-        # holds no record.
+        # true. `with_pk!` thus raises no error for a row that is not there. The proxy sends a call of `nil?` to its
+        # result, so `nil?` tells that the proxy holds no record.
         #
         # For a class with no cache plugin, `find_record` calls `with_pk!`. A `with_pk!` of the application that has
         # a cache of its own can thus return an older record.
