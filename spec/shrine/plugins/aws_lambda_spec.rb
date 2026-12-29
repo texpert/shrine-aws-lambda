@@ -1213,6 +1213,52 @@ RSpec.describe Shrine::Plugins::AwsLambda do
 
         expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be_a(Array)
       end
+
+      it 'leaves the record of the cache as it is' do
+        database[:users].insert(id: 2, avatar_data: cached_data.to_json)
+        cached = user_class[2]
+        body = { context: lambda_context('SequelUser', 2, 'cached.png'), original: {} }.to_json
+
+        Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)
+
+        expect(user_class.cache_get_pk(2)).to be(cached)
+      end
+
+      it 'keeps a result that a hook of the model refuses out of the record of the cache' do
+        user_class.define_method(:before_save) { cancel_action('refused') }
+        database[:users].insert(id: 2, avatar_data: cached_data.to_json)
+        user_class[2]
+        stored = { 'id' => 'stored.png', 'storage' => 'store', 'metadata' => {} }
+        body = { context: lambda_context('SequelUser', 2, 'cached.png'), original: stored }.to_json
+        attacher, result = Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)
+
+        expect { attacher.lambda_save(result) }.to raise_error(Sequel::HookFailed)
+        expect(JSON.parse(user_class[2].avatar_data)).to include('id' => 'cached.png')
+      end
+    end
+
+    # The plugin loads each record of the table once, and a later write does not change its cache.
+    context 'when the model has the static_cache plugin of Sequel' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          primary_key :id
+          String :avatar_data, text: true
+        end
+        database[:users].insert(id: 2, avatar_data: cached_data.merge('id' => 'other.png').to_json)
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])) { plugin :static_cache })
+      end
+
+      after { database.disconnect }
+
+      it 'starts the function for the file that the database holds' do
+        database[:users].update(avatar_data: cached_data.to_json)
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(client.api_requests.size).to be(1)
+      end
     end
 
     context 'when the model has a dataset method with the name uncached' do

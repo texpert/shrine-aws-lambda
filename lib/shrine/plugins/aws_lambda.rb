@@ -215,13 +215,17 @@ class Shrine
 
         # A Sequel model finds a record by its primary key with `with_pk!`: its `find` method takes a filter.
         #
-        # With the `caching` plugin of Sequel, `with_pk!` can return a record from the cache of the model. `find_record`
-        # thus removes the record from that cache first, and `with_pk!` then reads the database.
+        # With the `caching` or the `static_cache` plugin of Sequel, `with_pk!` can return a record from the cache of
+        # the model. Both plugins give the model class the method `cache_get_pk`. For such a class, `find_record`
+        # takes only the primary key from that record. It reads the row through the dataset of the model, which
+        # does not read the cache.
         def find_record(record_class, id)
           return record_class.find(id) unless record_class.respond_to?(:with_pk!)
 
-          record_class.cache_delete_pk(id) if record_class.respond_to?(:cache_delete_pk)
-          record_class.with_pk!(id)
+          record = record_class.with_pk!(id)
+          return record unless record_class.respond_to?(:cache_get_pk)
+
+          record_class.dataset.first!(record.qualified_pk_hash)
         end
 
         def signature_matched?(signing_key, headers, body, url)
