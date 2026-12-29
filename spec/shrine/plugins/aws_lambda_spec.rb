@@ -1237,6 +1237,33 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    # Two jobs read the record four times. A read through `with_pk!` of the dataset raised an error for such a key
+    # from the third read.
+    context 'when the primary key is a time' do
+      let(:database) { Sequel.sqlite }
+      let(:user_class) do
+        database.create_table(:users) do
+          Time :created_at, primary_key: true
+          String :avatar_data, text: true
+        end
+        stub_const('SequelUser', Class.new(Sequel::Model(database[:users])))
+      end
+
+      after { database.disconnect }
+
+      it 'starts the function for each job of the record' do
+        time = Time.utc(2026, 1, 2, 3, 4, 5)
+        database[:users].insert(created_at: time, avatar_data: cached_data.to_json)
+
+        2.times do
+          Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', time, :avatar,
+                                          { 'id' => 'cached.png', 'storage' => 'cache' })
+        end
+
+        expect(client.api_requests.size).to be(2)
+      end
+    end
+
     context 'when the primary key has a name other than id' do
       let(:database) { Sequel.sqlite }
       let(:user_class) do
