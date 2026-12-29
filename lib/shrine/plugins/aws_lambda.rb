@@ -220,15 +220,18 @@ class Shrine
         # takes only the primary key from that record. It reads the row through the dataset of the model, which
         # does not read the cache.
         #
-        # `with_pk!` of a class can return a record of a subclass, which can have another table name. The method thus
-        # qualifies the key of the record with the table name of `record_class`.
+        # `with_pk!` of a class can return a record of a subclass, which can have another table name and another
+        # primary key. The method thus builds the key from the primary key columns and the table name of
+        # `record_class`.
         def find_record(record_class, id)
           return record_class.find(id) unless record_class.respond_to?(:with_pk!)
 
           record = record_class.with_pk!(id)
           return record unless record_class.respond_to?(:cache_get_pk)
 
-          record_class.dataset.first!(record.qualified_pk_hash(record_class.table_name))
+          key = record_class.primary_key
+          values = key.is_a?(Array) ? key.map { |column| record[column] } : record[key]
+          record_class.dataset.first!(record_class.qualified_primary_key_hash(values))
         end
 
         def signature_matched?(signing_key, headers, body, url)
