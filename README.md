@@ -283,7 +283,11 @@ or `x-amz-content-sha256`.
   not call a lookup method that the application defines for such a model, for example `with_pk!`.
 
   A Sequel database can have a `:read_only` server, for example a replica that holds older data. The plugin then
-  reads the record on the default server, and does not call a lookup method of the application, such as `with_pk!`.
+  reads the record on the default server. It reads a record on another server, for example on a shard, on that
+  server. The same applies to a record of a model whose dataset names a server. For such a database, the plugin does
+  not call a lookup method of the application, such as `with_pk!`. For any Sequel database, it also calls no such
+  method when the job or the context names the server of the record.
+
   Sequel still reads an associated record on the `:read_only` server. If the model reads the data of the attachment
   from such a record, the two checks can read older data.
 
