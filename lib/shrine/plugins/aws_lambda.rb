@@ -627,28 +627,27 @@ class Shrine
 
         # In a request or a job of Rails, the query cache of Active Record can hold the row of an earlier read of the
         # record. The block needs the row that the database holds. For an Active Record model, `lambda_uncached` thus
-        # runs the block inside `uncached` of the model class.
+        # turns off the query cache for the block.
         #
         # Each connection pool of Active Record has a query cache of its own. A model can read the data of the
         # attachment through another pool. An example is the row of an association to a model of a second database.
-        # The method thus also turns off the query cache of each pool for the block.
+        # The method thus turns off the query cache of each pool, and not only the cache of the pool of the model.
         #
         # An application can have hundreds of pools, for example one for each shard. One block inside another for
         # each pool needs a stack that grows with the number of pools. The method thus uses a loop: it turns off each
         # cache that is on, and turns it on again after the block.
         #
-        # For a record that is no Active Record model, `lambda_uncached` only runs the block. The class of such a
-        # record can have a method `uncached` that does another thing.
+        # For a record that is no Active Record model, `lambda_uncached` only runs the block.
         #
         # The method does not turn off a cache of the application or of Sequel. For example, a Sequel model can read
         # the data from an associated record of a model with the `caching` plugin. The block can then read that cache.
-        def lambda_uncached(&)
+        def lambda_uncached
           return yield unless defined?(ActiveRecord::Base) && record.is_a?(ActiveRecord::Base)
 
           pools = record.class.connection_handler.connection_pool_list(:all).select(&:query_cache_enabled)
           begin
             pools.each(&:disable_query_cache!)
-            record.class.uncached(&)
+            yield
           ensure
             pools.each(&:enable_query_cache!)
           end
