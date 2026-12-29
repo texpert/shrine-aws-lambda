@@ -282,6 +282,9 @@ or `x-amz-content-sha256`.
   or the `static_cache` plugin through the dataset of the model, and not through its cache. The plugin thus does
   not call a lookup method that the application defines for such a model, for example `with_pk!`.
 
+  A Sequel database can have a `:read_only` server, for example a replica that holds older data. The plugin then
+  reads the record on the default server, and does not call a lookup method of the application, such as `with_pk!`.
+
   The plugin cannot turn off a cache of another kind, for example a cache of the application. A Sequel model can
   also read the data of the attachment from an associated record of a model with the `caching` plugin. The two
   checks can then read older data from that cache.

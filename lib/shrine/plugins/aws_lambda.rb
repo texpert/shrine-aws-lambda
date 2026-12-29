@@ -239,8 +239,12 @@ class Shrine
         # true. `with_pk!` thus raises no error for a row that is not there. The proxy sends a call of `nil?` to its
         # result, so `nil?` tells that the proxy holds no record.
         #
-        # For a class with no cache plugin, `find_record` calls `with_pk!`. A `with_pk!` of the application that has
-        # a cache of its own can thus return an older record.
+        # Sequel sends a read to the `:read_only` server of a database that has one. That server can be a replica,
+        # which can hold an older row than the default server. For such a database, `find_record` also reads the row
+        # through the dataset of the model, on the default server.
+        #
+        # For any other class, `find_record` calls `with_pk!`. A `with_pk!` of the application that has a cache of
+        # its own can thus return an older record.
         #
         # The record of a Sequel model can be on another server than the default one, for example on a shard of the
         # `sharding` plugin. The job or the context of the function then names that server. `find_record` reads such a
@@ -249,8 +253,8 @@ class Shrine
         def find_record(record_class, id, server = nil)
           return record_class.find(id) unless record_class.respond_to?(:with_pk!)
 
-          record = if server || record_class.respond_to?(:cache_get_pk)
-                     dataset = server ? record_class.dataset.server(server.to_sym) : record_class.dataset
+          dataset = lookup_dataset(record_class, server)
+          record = if dataset
                      dataset.first!(record_class.qualified_primary_key_hash(id))
                    else
                      record_class.with_pk!(id)
@@ -258,6 +262,16 @@ class Shrine
           raise ::Sequel::NoMatchingRow, record_class.dataset if record.nil?
 
           record
+        end
+
+        # `server?` of a Sequel dataset keeps the server that the dataset of the model names.
+        # @return [Sequel::Dataset, nil] the dataset that `find_record` reads the row through, or nil if `find_record`
+        #   calls `with_pk!`
+        def lookup_dataset(record_class, server)
+          return record_class.dataset.server(server.to_sym) if server
+          return unless record_class.respond_to?(:cache_get_pk) || record_class.db.servers.include?(:read_only)
+
+          record_class.dataset.server?(:default)
         end
 
         def signature_matched?(signing_key, headers, body, url)

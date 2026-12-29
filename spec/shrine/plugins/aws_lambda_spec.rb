@@ -1240,6 +1240,42 @@ RSpec.describe Shrine::Plugins::AwsLambda do
       end
     end
 
+    # Sequel sends a read to the `:read_only` server, for example a replica that holds an older row. The mock adds the
+    # name of the server to a statement that does not run on the default server.
+    context 'when the database has a read-only server' do
+      let(:database) do
+        Sequel.mock(host: 'postgres', servers: { read_only: {}, s1: {} }, columns: %i[id avatar_data], numrows: 1,
+                    fetch: { id: 2, avatar_data: cached_data.to_json })
+      end
+      let(:user_class) { stub_const('SequelUser', Class.new(Sequel::Model(database[:users]))) }
+
+      it 'reads the record on the default server before the invocation' do
+        attacher = user_class.first.avatar_attacher
+        database.sqls
+        attacher.lambda_process
+
+        expect(database.sqls).to contain_exactly(a_string_matching(/\ASELECT .+ LIMIT 1\z/))
+        expect(payload['context']).not_to have_key('server')
+      end
+
+      it 'reads the record of a callback request on the default server' do
+        body = { context: lambda_context('SequelUser', 2, 'cached.png'), original: {} }.to_json
+        database.sqls
+
+        expect(Shrine::Attacher.lambda_authorize(signed_headers(body, signing_key(body)), body)).to be_a(Array)
+        expect(database.sqls).to contain_exactly(a_string_matching(/\ASELECT .+ LIMIT 1\z/))
+      end
+
+      it 'reads the record on the server that the dataset of the model names' do
+        user_class.dataset = database[:users].server(:s1)
+        attacher = user_class.first.avatar_attacher
+        database.sqls
+        attacher.lambda_process
+
+        expect(database.sqls).to contain_exactly(a_string_matching(/\ASELECT .+ -- s1\z/))
+      end
+    end
+
     # In some of these examples, the cache holds an older record. A write through the dataset runs no hook of the
     # model, so the cache keeps the record.
     context 'when the model has the caching plugin of Sequel' do
