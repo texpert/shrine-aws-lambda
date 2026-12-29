@@ -229,9 +229,19 @@ class Shrine
           record = record_class.with_pk!(id)
           return record unless record_class.respond_to?(:cache_get_pk)
 
+          record_class.dataset.first!(record_class.qualified_primary_key_hash(record_key(record_class, record)))
+        end
+
+        # `pk` of a record gives the stored values of the primary key of its class. It does not call a method such as
+        # `[]`, which a model can define. A record of a subclass can have another primary key than `record_class`. The
+        # method then reads the stored values of the key columns of `record_class`.
+        # @return [Object] the value that the record holds for the primary key of `record_class`, or the Array of the
+        #   values of a composite key
+        def record_key(record_class, record)
           key = record_class.primary_key
-          values = key.is_a?(Array) ? key.map { |column| record[column] } : record[key]
-          record_class.dataset.first!(record_class.qualified_primary_key_hash(values))
+          return record.pk if key == record.class.primary_key
+
+          key.is_a?(Array) ? record.values.values_at(*key) : record.values[key]
         end
 
         def signature_matched?(signing_key, headers, body, url)

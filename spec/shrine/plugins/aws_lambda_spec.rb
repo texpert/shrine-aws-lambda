@@ -1236,6 +1236,18 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect { attacher.lambda_save(result) }.to raise_error(Sequel::HookFailed)
         expect(JSON.parse(user_class[2].avatar_data)).to include('id' => 'cached.png')
       end
+
+      it 'starts the function for a model that defines its own reader for the key column' do
+        user_class.define_method(:[]) { |column| column == :id ? "U-#{super(column)}" : super(column) }
+        database[:users].insert(id: 2, avatar_data: cached_data.merge('id' => 'other.png').to_json)
+        user_class[2]
+        database[:users].update(avatar_data: cached_data.to_json)
+
+        Shrine::Attacher.lambda_process('SequelUploader::Attacher', 'SequelUser', 2, :avatar,
+                                        { 'id' => 'cached.png', 'storage' => 'cache' })
+
+        expect(client.api_requests.size).to be(1)
+      end
     end
 
     # The plugin loads each record of the table once, and a later write does not change its cache.
