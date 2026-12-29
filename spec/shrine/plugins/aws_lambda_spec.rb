@@ -1623,6 +1623,48 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(payload['storages'].keys).to eql(%w[cache store])
       end
 
+      it 'sends one storage for a name that the storages hash gives as a String and as a Symbol' do
+        storages = ActiveSupport::InheritableOptions.new('cache' => { name: 'other-cache' },
+                                                         'store' => { name: 'parent-store' })
+        storages.store = { name: 'own-store' }
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        text = aws_lambda_client.api_requests.last[:params][:payload]
+        expect(text.scan('"store":').size).to be(1)
+        expect(JSON.parse(text).dig('storages', 'store')).to eql('name' => 'own-store')
+      end
+
+      it 'raises an error and starts no function when the uploader gives an Array as the storages' do
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: %i[cache other_store])
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+
+        expect { user.save! }.to raise_error(NoMethodError)
+        expect(aws_lambda_client.api_requests).to be_empty
+      end
+
+      it 'sends the storages of an object that is no Hash and responds to transform_values' do
+        storages = Class.new do
+          def transform_values(&)
+            { cache: { name: 'other-cache' }, store: { name: 'other-store' } }.transform_values(&)
+          end
+        end.new
+        allow_any_instance_of(LambdaUploader)
+          .to receive(:lambda_process_versions).and_return(function: 'Resize', storages: storages)
+        aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
+
+        user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
+        user.save!
+
+        payload = JSON.parse(aws_lambda_client.api_requests.last[:params][:payload])
+        expect(payload.dig('storages', 'store')).to eql('name' => 'other-store')
+      end
+
       it 'starts the function when the record in the database holds the file of the attacher' do
         aws_lambda_client.stub_responses(:invoke, { status_code: 202 })
         user.avatar = FakeIO.new('file', filename: filename, content_type: 'image/png')
