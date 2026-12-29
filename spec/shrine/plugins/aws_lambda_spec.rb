@@ -1463,9 +1463,12 @@ RSpec.describe Shrine::Plugins::AwsLambda do
         expect(request[:payload].scan('"callbackURL":').size).to be(1)
       end
 
-      # `to_hash` returns such a hash itself, and `to_h` returns a plain `Hash`.
       it 'reads the keys of a Hash subclass whose transform_keys returns String keys' do
-        string_keys = Class.new(Hash) { def transform_keys(...) = self.class[super.transform_keys(&:to_s)] }
+        # `to_hash` and `to_h` of this class return the hash itself, and not a plain `Hash`.
+        string_keys = Class.new(Hash) do
+          def transform_keys(...) = self.class[super.transform_keys(&:to_s)]
+          def to_h = self
+        end
         allow_any_instance_of(LambdaUploader)
           .to receive(:lambda_process_versions).and_return(string_keys[function: 'Resize'])
         aws_lambda_client.stub_responses(:invoke, { status_code: 202 })

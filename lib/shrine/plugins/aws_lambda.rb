@@ -492,13 +492,14 @@ class Shrine
         end
 
         # A `Hash` subclass such as the `HashWithIndifferentAccess` of Active Support holds each `Symbol` key as a
-        # `String`, and its `transform_keys` returns such a hash. The method thus changes the keys of the plain
-        # `Hash` that `to_h` gives.
+        # `String`, and its `transform_keys` returns such a hash. Its `to_hash` or its `to_h` can return such a hash
+        # too. The method thus copies the entries into a plain `Hash` with `merge!`, and changes the keys of that
+        # copy.
         # @return [Object] a copy of the object. In the copy of a hash, each `String` key is a `Symbol`.
         def lambda_symbol_keys(object)
           return object.dup unless object.is_a?(Hash)
 
-          object.to_h.transform_keys { |key| key.is_a?(String) ? key.to_sym : key }
+          {}.merge!(object).transform_keys { |key| key.is_a?(String) ? key.to_sym : key }
         end
 
         # The function returns its result for the record in the database. `lambda_authorize` accepts the result only
