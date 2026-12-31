@@ -103,7 +103,7 @@ GEM
     fiber-local (1.1.0)
       fiber-storage
     fiber-storage (1.0.1)
-    github_changelog_generator (1.24.0)
+    github_changelog_generator (1.25.0)
       activesupport
       async (>= 1.25.0)
       async-http-faraday
