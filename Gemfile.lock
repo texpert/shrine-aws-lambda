@@ -50,7 +50,7 @@ GEM
     async-pool (0.12.0)
       async (>= 2.0)
     aws-eventstream (1.4.1)
-    aws-partitions (1.1327.0)
+    aws-partitions (1.1330.0)
     aws-sdk-core (3.278.1)
       aws-eventstream (~> 1, >= 1.4.1)
       aws-partitions (~> 1, >= 1.992.0)
